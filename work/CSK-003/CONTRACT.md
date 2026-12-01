@@ -1,0 +1,250 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# CSK-003: Harness repair: the Nethermind PR #38 forgery
+Tier: A        Milestone: M3        Date: 2026-12-01
+Approved by the user: 2026-12-01 (A1, A3 and the default for each of D1-D9, chosen in the session's approval question)
+C18 replay approval (separate, see "Approvals the user must give"): given 2026-12-01 (A2, chosen as its own option in the same question)
+
+Status of inputs: M2 (CSK-002) is committed (`f3f50a6`) but the user has not set it DONE. ENGINEERING section 4 step 1 asks for M2 DONE before M3 code starts; the user approved M3 after being told so, and the Lead proceeds on that approval. Where S0 changes the shape of this contract (AC2), the user re-approves.
+
+## Goal
+In 2026-11 the harness reported "0 of 2,220 exercised negative cells accepted". That result was measured on PR #38 commit `de1dfa75`, which its author later showed to be forgeable. This ticket repairs the harness and fixes its claim. Concretely: the PR #38 pin moves to the fixed head; the vulnerable commit stays as a named known-vulnerable control; a second prover profile (the patched `0.87.0-libra-boundary` bb) covers the new ZK proof format; the published third-party forgery is replayed byte for byte as a named regression case (we write no forgery code); the full matrix is re-run under both prover profiles. PITCH, README and the report must say plainly that the earlier result was measured on a commit later shown forgeable, and what byte mutations cannot catch. Carried over from CSK-002 review finding F1: scratch output moves out of the tracked `work/` tree.
+
+## Upstream facts this contract relies on
+Source: `research_notes/` (gitignored; read 2026-11-24 by the research author with `gh api`). Tags: [P] = primary source per the notes, [U] = unconfirmed. Nothing below was re-checked against GitHub for this contract (no network was used).
+
+| Fact | Value | Status |
+|---|---|---|
+| Vulnerable commit (the one we pinned and reported clean) | `de1dfa75cd6f86409eabb633ea741d0795e7b487` (`indextree/rs-soroban-ultrahonk`, 2026-07-11) | [P] notes quote "de1dfa75cd6f…"; full SHA from `pins/zk-diff-harness/verifiers.json` |
+| Finding | "the Libra argument does not bind `libra_evaluation`"; forgery for `x = y = 2` against `assert(x != y)` accepted "natively and on Stellar testnet"; `FORGERY.md` | [P] PR #38 comment by indextree, 2026-11-17 |
+| Fix commit | `d9de33c` (7 hex chars in the notes); adds a fifth Shplonk claim A(1) = 0; "proof-format change — stock `bb v0.87.0 --zk` proofs no longer verify" | short id [P]; **full SHA [U]**. MILESTONES Part 0 writes `d9de33cf`; the 8th character is not in the notes |
+| Fixed PR head | MILESTONES Part 0 says `5c0329ce` | **[U]**: not in `research_notes/`. Head may also have moved since 2026-11-24 |
+| Forgery commit | `f52bb4e` (commit message dated 2026-11-17) | [P] short id only; full SHA [U] |
+| Low fix (log2 n <= 2 rejected at VK load) | `7d387f6` | [P] short id only |
+| Kept-vulnerable branch | `feat/zk-fragile` ("the forged proof still verifies") | name [P]; head SHA [U]; whether it equals `de1dfa75` [U] |
+| Patched prover | `forgery/bb-libra-boundary.patch`; binaries self-identify as `0.87.0-libra-boundary` | [P]; **whether prebuilt binaries are published [U]** |
+| PR state | rebased onto `main` (soroban-sdk 28), 42 commits, open, unmerged, 0 reviews, last updated 2026-11-17 | [P] as of 2026-11-24; exact SDK patch version [U] |
+| Forgery artefact form | whether the forged proof, VK and public inputs exist as committed files (versus only a script that generates them) | **[U]**: notes say `FORGERY.md` and `REPORT.md` were not opened |
+| Upstream Barretenberg fix | `58bf73a289` "fix!: small subgroup ipa bug (#44)", 2026-05-14 | [P] |
+| zkVerify PR #441 (merged 2026-11-02) | "Every Barretenberg release before v5.0.0 ... is affected" | [P] |
+| Perch | `stellar-registry/perch`, "initial release" merged 2026-11-20; our pin `2258433` is from 2026-10-31; no mention of the A(1) = 0 fix found | [P]; whether Perch has the flaw [U] (that is the question) |
+| Fork licence | MIT, as read on 2026-10-31 | re-check after the rebase [U] |
+
+Every [U] row is settled in step S0, before any spec text or test depends on it. Values that come out of S0 are marked **PROVISIONAL (CSK-003 S0)** in the spec until S0 records them. They are frozen only inside this ticket.
+
+## Approvals the user must give (each line separate)
+All four given 2026-12-01 (A4 as "defaults"). D3 is approved only as "prebuilt binary if S0 finds one"; any install of build tools or a podman image comes back to the user.
+- [x] **A1. Contract.** Approve this contract (Tier A; no code before it).
+- [x] **A2. C18 replay.** The published third-party forgery may be fetched at a pinned upstream commit, checked by SHA-256 and replayed byte for byte as a regression artefact. Limits: we never generate, modify or extend a forgery. We never run upstream's forging code or scripts. We never submit any forged proof to testnet or any other network. We publish verdicts only for the two PR #38 pins, whose behaviour upstream has already published. Every other verifier's verdict on the forgery is private-first (see AC7). If upstream publishes only a generator and no artefact bytes, this approval does not cover running it: S0 stops with `BLOCKED(C18: no published artefact bytes)`.
+- [x] **A3. Network and tools.** Each item in the table below marked "needs approval" (including `cargo-mutants`), except build tools for the patched bb (see D3 note above).
+- [x] **A4. Decisions D1-D8** below: the defaults.
+
+## What is on this machine (checked 2026-12-01 by listing files only; nothing run, installed or downloaded)
+
+| Item | Needed for | Present? | Needs approval |
+|---|---|---|---|
+| Rust 1.97.1 with `wasm32v1-none` std | crates, adapters | present (`~/.rustup/toolchains/1.97.1-*`) | no |
+| `stellar` CLI | probe Wasm builds | present (`~/.cargo/bin/stellar`; version not checked) | no |
+| `git`, `gh`, `curl`, `gcc`, `g++`, `make`, `podman` | S0 reads, fetch scripts | present (`/usr/bin`) | using them for network: yes (S0, fetches) |
+| `cargo-audit` | Security reviewer, adapter lockfiles | present (`~/.cargo/bin`) | advisory DB update is a network read: yes |
+| Cargo git cache: NethermindEth @ `9aae958`, indextree @ `de1dfa75`, perch @ `2258433` | adapters for control, vulnerable control, Perch | present (`~/.cargo/git/db`) | no (offline build possible; registry completeness not checked) |
+| soroban-sdk crates 26.1.1, 27.0.6, 28.0.0 | adapters | present in `~/.cargo/registry/cache` | no |
+| PR #38 fixed head source | re-pinned adapter | **missing** (not in cargo git cache) | **yes: network** (git fetch / `cargo fetch`) |
+| Forgery artefact (`FORGERY.md`, proof/VK/public inputs) | regression case | **missing** | **yes: network**, plus A2 |
+| Patched bb `0.87.0-libra-boundary` | patched prover profile | **missing** | **yes**: prebuilt download if one exists [U]; otherwise a source build of aztec-packages v0.87.0 plus the patch, which needs `cmake`, `clang`, `ninja`. **None of the three was found** in `/usr/bin` or `/usr/local/bin`. The alternative is a `podman` build image (an image pull, network). Whether bb builds with gcc: [U] |
+| nargo 1.0.0-beta.11 and bb 0.87.0 | stock profile, oracle | **missing in the kit** (no `.toolchain/`); present in the read-only source `../zk-diff-harness/.toolchain/` (beta.9, beta.11, bb 0.87.0) | **yes**: either point `ZKD_TOOLCHAIN_DIR` at the source copy (no download; hashes re-checked locally) or a fresh pinned download (network) |
+| OZ circuits checkout (v0.8.0 sparse) | proofs | **missing in the kit** (no `.cache/`); present in `../zk-diff-harness/.cache/oz-stellar-contracts` (six `.vk.bin` seen) | **yes**: `--checkout` at the source copy, a local copy, or `fetch-circuits.sh` (network) |
+| bb CRS (`bn254_g1.dat`, `bn254_g2.dat`) | `bb prove/verify` | **missing in the kit**; present in `../zk-diff-harness/.cache/bb-crs/` | **yes**: a local copy, or bb downloads it on first use (network) |
+| Built adapters (`target/adapters/`) | runs | **missing in the kit**; present in the source for the old pins only | building is local, except the fixed head (network, above) |
+| `cargo-mutants` | C6 on harness verdict logic | **missing** | **yes: install** (network; licence check by the Security reviewer) |
+| `scripts/check-claims.sh` | ENGINEERING step 8 | **does not exist in the repo** | not an approval; the Claims auditor reads by hand and records that the script is absent |
+
+## Decisions for the user (default proposed)
+- **D1 Scratch output (F1).** Default: move the four defaults to `.cache/zk-diff-harness/{run,witnesses,reproduce-vks,native-test}`. `.cache/` is already gitignored, so `.gitignore` does not change. Alternative: add the four `work/` paths to `.gitignore`.
+- **D2 Where the forgery bytes live.** Default: fetch them on demand into `.cache/zk-diff-harness/forgeries/`. Only the repo, rev, paths and SHA-256 are committed, in `pins/zk-diff-harness/forgeries.json`. Nothing third-party is committed and we do not republish forgery bytes. Alternative: commit the bytes under `fixtures/` (needs `NOTICE` and `docs/THIRD_PARTY.md` rows, G-LICENCE).
+- **D3 Patched bb source.** Default: use a prebuilt upstream binary, pinned by SHA-256, if S0 finds one. Otherwise the user chooses: (a) approve installing `cmake`/`clang`/`ninja` and building from source; (b) approve a `podman` build image; or (c) mark the patched profile `BLOCKED(no patched prover)` and ship M3 without it (see D8).
+- **D4 Toolchain and checkout for the runs.** Default: reuse the read-only source's `.toolchain/`, OZ checkout and CRS by path or local copy. SHA-256 is re-checked against the pins and nothing is downloaded. Alternative: fresh pinned downloads.
+- **D5 Vulnerable control pin.** Default: `de1dfa75`, the commit we reported on. If it does **not** accept the artefact, stop and tell the user. The fallback is the `feat/zk-fragile` head, which needs a new approval.
+- **D6 Perch pin.** Default: keep `2258433` for M3, so the full matrix stays comparable with the 2026-11-08 run. If Perch accepts the forgery privately, also replay privately against Perch's current head before drafting the private note (another network fetch; needs approval then).
+- **D7 Location of private-first results and the private Perch draft.** Default: `.cache/zk-diff-harness/private/` (gitignored, so it cannot be committed by accident; it can be wiped by a cache cleanup, so the user moves it somewhere durable). Never `drafts/` (tracked).
+- **D8 Partial delivery.** If D3 ends in (c): ship S2-S8, S10 and S11 on the stock profile, and keep the patched-profile acceptance lines open as `BLOCKED`. Or hold all of M3. Default: partial, labelled as such in the report and MILESTONES.
+- **D9 (pointer, not this ticket's to change).** `docs/CRYPTO-RULES.md` C18 says "maintainer approval" and C17 says "a maintainer signs it off". ENGINEERING section 6 says "the user's approval" and "the user owns it". ENGINEERING is binding here and this contract follows it. The user may want to align CRYPTO-RULES.md.
+
+## Acceptance criteria
+Checks named "test" are written by the Test author from this contract and SPEC; the names are indicative.
+
+- [ ] **AC1 (F1, scratch).** The defaults of `zkd run --work`, `zkd circuits witness --out`, `zkd circuits reproduce-vks --work` and the scratch dir in `crates/zkd-driver/tests/native.rs` resolve under `.cache/zk-diff-harness/` (D1). Check: a unit test parses each command with no flags and asserts the default path. `grep -rnE '"work/' crates/` prints nothing. After the S11 runs, `git status --porcelain` shows nothing new under `work/` except `work/CSK-003/`.
+- [ ] **AC2 (S0 facts recorded).** `work/CSK-003/UPSTREAM-FACTS.md` lists, with date, command and output, every [U] row above:
+  - the fixed head as a full 40-hex SHA;
+  - proof that the fix commit is an ancestor (`git merge-base --is-ancestor <fix> <head>` exit 0);
+  - repo and branch;
+  - soroban-sdk version at the head;
+  - the ZK proof byte length and verifier API at the head;
+  - the forgery artefact paths, SHA-256 and licence;
+  - the commit the forgery was demonstrated against;
+  - the `feat/zk-fragile` head;
+  - whether prebuilt patched bb binaries exist, with their SHA-256.
+
+  If S0 changes the shape of this contract (for example, no artefact bytes, a new proof length, or an API change), the Spec owner amends the contract and the user re-approves.
+- [ ] **AC3 (re-pin).** `nethermind_pr38` is pinned to the S0 fixed head in one change across every copy (pins rule 7): `pins/zk-diff-harness/verifiers.json`, `adapters/nethermind-pr38/Cargo.toml` (git rev and soroban-sdk version), `adapters/nethermind-pr38/src/main.rs` (`VERIFIER_REV`, `soroban_sdk_major`, compile-time proof-length asserts per S0), SPEC section 2.3, and the README verifier table. Check: `cargo run -q -p sik-zkd-cli -- pins check` exits 0; `bash scripts/zk-diff-harness/build-adapters.sh --check` exits 0 for every adapter; the regenerated `adapters/nethermind-pr38/Cargo.lock` package diff is listed in EVIDENCE for the Security reviewer.
+- [ ] **AC4 (vulnerable control).** A new verifier id `nethermind_pr38_vulnerable` (role "known-vulnerable control; forgery regression family only") is pinned at `de1dfa75` (D5) in pins, a new `adapters/nethermind-pr38-vulnerable/` (soroban-sdk 26.1.1, lockfile copied from the current pr38 adapter), `VerifierId`, and the schema enum. Check: `pins check` exits 0 with four active verifiers; the adapter's `info` reports `verifier_rev` = `de1dfa75…`; a unit test asserts the id round-trips and is excluded from the full-matrix plan by default.
+- [ ] **AC5 (prover profiles and expectation table).** SPEC section 3.3 holds a machine-readable table `expected_for_valid_proof(verifier, flavour, prover_profile)`, and a test compares that table with the code (C9 style). Rows marked PROVISIONAL (CSK-003 S0) are frozen in S1. Proposed content: control rejects every ZK proof; fixed `nethermind_pr38` accepts non-ZK proofs, **rejects stock-bb ZK proofs (labelled "format change, upstream fix", not a regression)** and accepts patched-bb ZK proofs; `perch_zk` accepts stock ZK proofs, and its expectation on patched-format ZK proofs is `none` (informational).
+- [ ] **AC6 (patched profile).** `pins/zk-diff-harness/toolchain.json` and `scripts/zk-diff-harness/zk-toolchain.sh` gain the profile `oz-libra-boundary` (nargo 1.0.0-beta.11 + bb `0.87.0-libra-boundary`), with the binary's SHA-256 and its `sha256_source`. Checks:
+  - `cargo test -p sik-zkd-core toolchain_script_agrees_with_pins_json` passes;
+  - `zk-toolchain.sh --profile oz-libra-boundary --check` reports the binary;
+  - `"$BB" --version` prints `0.87.0-libra-boundary`;
+  - `zkd circuits reproduce-vks` under this profile prints 6/6 equal, or lists the differing circuits. No assumption either way; the run reports what it finds.
+- [ ] **AC7 (forgery regression, publication rule).** `pins/zk-diff-harness/forgeries.json` pins the artefact (source repo, rev, paths, SHA-256, demonstrated-against commit, `publish_verdicts_for: ["nethermind_pr38_vulnerable", "nethermind_pr38"]`). `scripts/zk-diff-harness/fetch-forgery.sh` verifies SHA-256 **before use** and exits 1 on mismatch (test: a tampered copy in a scratch dir). `zkd run` adds a `regressions[]` row per published verifier:
+  - `nethermind_pr38_vulnerable` is expected `accept`;
+  - `nethermind_pr38` is expected `reject`;
+  - a reject on the vulnerable control is a violation ("the test is not real");
+  - an accept on any other verifier is a violation that stops the run with exit 4 (C18).
+
+  Fake-verifier tests cover each of these cases. Verifiers not in `publish_verdicts_for` never appear in `matrix.json`, `report.md`, `report.json` or `run.json`, not even as "withheld" (test: run with a fake Perch and grep all four outputs).
+- [ ] **AC8 (private-first replay).** `zkd forgery replay --private --verifiers <ids>` writes only under `.cache/zk-diff-harness/private/` (D7) and exits 0 if every verifier rejects, or 4 on any accept. Test: a fake verifier, then assert no file is written outside that directory. The Lead runs it for `perch_zk` and `nethermind_main` and tells the user the result. If anything accepts: `BLOCKED(C18/G-OUTREACH)`, a private draft for the maintainers under D7's location, and nothing in any tracked file (check: `git status --porcelain` plus a grep of the tracked tree for the private file names and the artefact SHA-256 outside `pins/`).
+- [ ] **AC9 (matrix schema /3).** `zkd-result-matrix/3`: header `prover_profile` (C15: the proof format is named in every result), `regressions[]` rows (verifier, artefact id, artefact SHA-256, source rev, expected, verdict, reject_kind, detail, cpu, memory), and the verifier enum extended. `zkd report` still renders the historical `/2` file. Check: `cargo test -p sik-zkd-report` (schema `required` sync test plus a `/2` render test).
+- [ ] **AC10 (uninformative cells flagged).** When the base proof of a negative case is not accepted by that verifier (fixed pin plus stock ZK; Perch plus patched ZK), the report marks those negative cells "base proof not accepted: uninformative". It does not count them toward "invalid inputs rejected". Test with a fake verifier.
+- [ ] **AC11 (full re-run, both profiles).** From the final tree:
+  - `zkd run --prover-profile oz --out reports/zk-diff-harness/<date>-stock` exits 0 (no violations);
+  - the same with `--prover-profile oz-libra-boundary` and `<date>-libra-boundary` exits 0 (unless D8 applies);
+  - `run.json` records pins, tool SHA-256s and duration [P].
+
+  Counts and durations are whatever the run measures; none is predicted here. For reference only, the 2026-11-08 run took 800 s [P].
+- [ ] **AC12 (old result labelled, not rewritten).** The 2026-11-08 run's files stay byte-identical (sha256 manifest before and after). A new `NOTICE.md` beside them says the run was measured on `de1dfa75`, later shown forgeable (upstream comment 2026-11-17), and that byte mutations cannot construct an algebraically consistent forgery. Default: the directory is renamed from `latest/` to `2026-11-08-de1dfa75/` and `latest/` holds the new stock run. Renaming is a user call at sign-off.
+- [ ] **AC13 (wording).** `docs/zk-diff-harness/PITCH.md`, `README.md` and the generated `report.md` say that the earlier result was measured on a commit later shown forgeable, and include a "What this run cannot catch" section with the items below. `EVIDENCE_NOTICE` and `G_ZK_STATUS` are unchanged byte for byte. Checks:
+  - `cargo test -p sik-zkd-report cannot_catch`: the section is present in `report.md` and `report.json`;
+  - `grep -nE "0 of 2,220" docs/zk-diff-harness/PITCH.md docs/zk-diff-harness/README.md`: every hit sits next to the forgeable-commit sentence;
+  - Claims auditor read: no "secure", "sound", "audited", "first", or "zero-knowledge" without the G-ZK qualifier.
+- [ ] **AC14 (C6, harness verdict logic).** If approved (A3): run `cargo mutants` over `Cell::is_violation`, the regression-row violation logic, the expectation table function and the publication filter. No surviving mutant deletes a check; any survivor gets a test or is listed with a reason. If not approved: recorded under "Not run, and why", and the gap is listed in this contract's limits.
+- [ ] **AC15 (whole tree).** `bash scripts/check.sh` exits 0 (with `set -o pipefail`). `cargo test --workspace` reports at least 81 passed (the CSK-002 baseline), 0 failed, plus the new tests. `sha256sum -c work/CSK-003/tests.lock` exits 0. The root `Cargo.lock` is unchanged (no new dependency in the root workspace).
+
+## Steps (each about 100 changed lines or less; sizes [E], not measured)
+Every code step runs red (Test author), then green (Implementer), then review (Spec reviewer and Security reviewer). One writer at a time. `tests.lock` grows by appending a step's new files. Changing an earlier locked line needs the user's approval.
+
+| Step | Who | What | Size [E] | Waits for |
+|---|---|---|---|---|
+| S0 | Lead, with A3 network approval | Read-only upstream facts into `work/CSK-003/UPSTREAM-FACTS.md` (AC2). No repo code | 0 code | A1, A3 |
+| S1 | Spec owner | Land "Spec changes first" in `docs/zk-diff-harness/SPEC.md`; freeze the S0 values | ~120 doc lines | M2 committed, S0 |
+| S2 | Test author, Implementer | F1 scratch defaults (AC1) plus the four doc lines naming `work/` | ~30 | S1 |
+| S3 | Test author, Implementer | `VerifierId::NethermindPr38Vulnerable`, pins entry, schema enum, `budget.rs` and pins-check exhaustiveness (AC4, code part) | ~80 | S1 |
+| S4 | Test author, Implementer | `ProverProfile` type and the expectation table with its spec-vs-code test (AC5) | ~90 | S3 |
+| S5 | Implementer (adapter copy) | `adapters/nethermind-pr38-vulnerable/` from the current pr38 adapter, id changed; lockfile copied (AC4, adapter part) | ~40 plus copied lockfile | S3 |
+| S6 | Implementer | Re-pin `nethermind_pr38` to the fixed head (AC3); the lockfile diff is reviewed as a dependency change, not counted in lines | ~40 plus lockfile | S0, S5 |
+| S7 | Test author, Implementer | `forgeries.json` and `fetch-forgery.sh` with verify-before-use (AC7, first half) | ~90 | A2, S1 |
+| S8a | Test author, Implementer | Schema `/3` and `regressions[]` rows, `zkd report` reads `/2` and `/3` (AC9) | ~100 | S4 |
+| S8b | Test author, Implementer | Regression family in `zkd run`, publication filter, exit 4 (AC7, second half) | ~100 | S7, S8a |
+| S8c | Test author, Implementer | `zkd forgery replay --private` (AC8) | ~80 | S8b |
+| S9 | Test author, Implementer | Patched profile in pins and script, `--prover-profile`, help-text capture for the patched bb (AC6); uninformative-cell flag (AC10) | ~100 | S4, D3 |
+| S10 | Test author, Implementer, Claims auditor | "What this run cannot catch" section in `zkd-report`, PITCH and README wording, old-run `NOTICE.md` (AC12, AC13) | ~100 | S8b |
+| S11 | Verifier, Lead | Runs: reproduce-vks under both profiles, full matrix under both profiles, private Perch replay (AC6, AC8, AC11) | 0 code | all above, D4 |
+| S12 | Verifier | `cargo mutants` (AC14), if approved | 0 code, plus tests for any survivor | S8b, S4 |
+
+If a step grows well past about 100 lines, the Lead splits it before starting.
+
+## Files in scope
+Anything not listed here is out of scope.
+- Spec (S1, Spec owner only): `docs/zk-diff-harness/SPEC.md`.
+- Ticket folder: `work/CSK-003/**` (CONTRACT, UPSTREAM-FACTS, tests.lock, reviews, EVIDENCE, logs).
+- Crates:
+  - `crates/zkd-cli/src/main.rs`, `crates/zkd-cli/src/runcmd.rs`, `crates/zkd-cli/src/pins_check.rs`, new `crates/zkd-cli/src/forgery.rs`;
+  - `crates/zkd-core/src/verifier.rs`, `crates/zkd-core/src/matrix.rs`, `crates/zkd-core/src/pins.rs`, new `crates/zkd-core/src/profile.rs`. In `crates/zkd-core/src/lib.rs`, only a `pub mod` line; `EVIDENCE_NOTICE` and `G_ZK_STATUS` stay untouched. `crates/zkd-core/src/flavour.rs` only if S0 shows a new ZK proof length;
+  - `crates/zkd-harness/src/run.rs`, `crates/zkd-harness/src/differential.rs`, `crates/zkd-harness/src/budget.rs`, new `crates/zkd-harness/src/regression.rs`;
+  - `crates/zkd-report/src/lib.rs`;
+  - `crates/zkd-driver/src/toolchain.rs`, `crates/zkd-driver/tests/native.rs` (scratch path only).
+- Tests: new test files and `#[cfg(test)]` modules in the crates above (Test author).
+- Adapters: `adapters/nethermind-pr38/{Cargo.toml,Cargo.lock,src/main.rs,probe/Cargo.toml}`, plus `probe/src/lib.rs` only if S0 shows an API change; new `adapters/nethermind-pr38-vulnerable/**`.
+- Pins and schema: `pins/zk-diff-harness/verifiers.json`, `pins/zk-diff-harness/toolchain.json`, new `pins/zk-diff-harness/forgeries.json`, `schemas/zk-diff-harness/result-matrix.schema.json`.
+- Scripts: `scripts/zk-diff-harness/zk-toolchain.sh`, new `scripts/zk-diff-harness/fetch-forgery.sh`; `scripts/zk-diff-harness/build-adapters.sh` (help comment "all three" only).
+- Fixtures: new `fixtures/zk-diff-harness/toolchain-help/` captures for the patched bb, with provenance.
+- Reports: new `reports/zk-diff-harness/<date>-stock/` and `<date>-libra-boundary/`; the 2026-11-08 directory renamed only (AC12) plus a new `NOTICE.md`.
+- Docs (wording and paths only):
+  - `docs/zk-diff-harness/PITCH.md`, `docs/zk-diff-harness/README.md`;
+  - `docs/zk-diff-harness/DEMO.md` (commands);
+  - `docs/zk-diff-harness/witness-source.md` line 20 and `docs/zk-diff-harness/DEPLOY.md` line 45 (the `work/` mentions);
+  - `docs/zk-diff-harness/PROVENANCE.md` (rows for the fixed head, the artefact and the patched bb).
+- Only if D1 = alternative: `.gitignore`.
+
+## Spec changes first
+None are written yet. Per the Lead, they land after M2 is committed and after S0, in `docs/zk-diff-harness/SPEC.md`. Tables stay machine-readable.
+1. **Section 1 non-claims:** add item 6. Byte mutations, truncation, public-input tampering and seeded bit flips cannot construct an algebraically consistent forgery, so a clean negative suite is not soundness evidence. The 2026-11-08 result was measured on `de1dfa75`, later shown forgeable [P: PR #38 comment 2026-11-17]. **Out of scope** paragraph: add the C18 exception. Published third-party forgery artefacts are replayed byte for byte as regression cases with the user's approval; we never generate, modify or submit them.
+2. **Section 2.2 toolchain table:** a new row `oz-libra-boundary` (nargo 1.0.0-beta.11, bb `0.87.0-libra-boundary`, source and SHA-256 PROVISIONAL (CSK-003 S0); how it was obtained, per D3).
+3. **Section 2.3 verifiers table:** `nethermind_pr38` rev and soroban-sdk major, PROVISIONAL (CSK-003 S0). A new row `nethermind_pr38_vulnerable` @ `de1dfa75`, role "known-vulnerable control; regression family only".
+4. **New section 2.4 published-forgery pins** (`pins/zk-diff-harness/forgeries.json`): columns id | source repo @ rev | file path | SHA-256 | demonstrated against | `publish_verdicts_for`. Values PROVISIONAL (CSK-003 S0).
+5. **Section 3.1 byte layouts:** the ZK proof length under the libra-boundary format, PROVISIONAL (CSK-003 S0). If unchanged, say so explicitly.
+6. **Section 3.3 expectations:**
+   - the per-profile table from AC5 (machine-readable, tested);
+   - the forgery expectations from AC7;
+   - the rule that an accept on any verifier other than the vulnerable control stops the run (C18);
+   - the "uninformative negative cell" rule from AC10.
+7. **Section 3.4 matrix:** `zkd-result-matrix/3`, with `prover_profile`, `regressions[]` and the extended verifier enum; `/2` still readable by `zkd report`.
+8. **New section 5a regression family and publication rule:** public verdicts only for `publish_verdicts_for`; everything else is private-first under `.cache/zk-diff-harness/private/`; nothing about private results in any tracked file, not even a "withheld" count.
+9. **Section 4 differential:** the oracle is per prover profile. "Parity with stock bb" is no longer a pass criterion for ZK proofs on fixed pins: stock bb 0.87.0 is itself in the affected range [P: zkVerify PR #441].
+10. **Section 8 exit codes:** add `4`, meaning a forgery or regression artefact was accepted by a verifier not expected to accept it; stop and tell the user (C18).
+11. **Section 9 CLI:**
+    - `zkd run --prover-profile <oz|nethermind|oz-libra-boundary>`;
+    - `zkd forgery fetch`, and `zkd forgery replay --private --verifiers ..`;
+    - scratch defaults under `.cache/zk-diff-harness/` (D1).
+12. **Section 10 invariants:**
+    - I5 extended: scratch output lives under `.cache/zk-diff-harness/`;
+    - new I7: no forgery bytes are produced by our code, and artefacts are used only after the pinned SHA-256 matches;
+    - new I8: private-first results are never written outside `.cache/zk-diff-harness/private/`.
+
+No CRYPTO-SPEC or THREAT-MODEL exists for the harness. None is created by this ticket.
+
+## Gates touched
+- **G-ZK:** no new claim. Reports keep `EVIDENCE_NOTICE` and `G_ZK_STATUS` byte for byte. Accepting patched-format proofs is described as format compatibility, never as zero-knowledge or soundness. The Claims auditor reads every changed doc and report string.
+- **G-CRYPTO:** we write no verifier, prover or forgery code. The patched bb is a third-party build, used as a test oracle and prover only. Nothing in the kit holds value.
+- **C18 / G-OUTREACH:** replay only (A2). No posting, no contact. A Perch accept goes to the user privately (D7), and the draft stays outside tracked files. `drafts/zk-diff-harness/03-perch-note.md` is not touched.
+- **G-VALUE:** no network writes of any kind. The forged proof is never submitted to testnet. Upstream already showed the testnet acceptance; we do not repeat it.
+- **G-LICENCE:** no vendoring. The fixed head's licence is re-read in S0. The new adapter lockfile's packages and the patch's licence are checked by the Security reviewer. Under D2's default no third-party bytes are committed. If D2 = commit, `NOTICE` and `docs/THIRD_PARTY.md` rows come first (requested from the user, since those files are not in this ticket's scope).
+- **G-SECRETS:** no keys. The artefact is public test data. Witnesses stay OZ's synthetic vectors.
+
+## Crypto rules covered (ENGINEERING section 6)
+- **C6 (H, from M3):** mutation testing on the harness's own verdict logic (AC14). This is not mutation testing of third-party verifiers.
+- **C7 (H, from M3):** the published forgery is kept as a named regression (AC7), and stock and patched prover profiles both run (AC6, AC11).
+- **C15 (H, from M3):** the proof format is named in every result (`prover_profile`, AC9), and per-profile expectations are explicit (AC5).
+- **C17 (H, from M3):** we make **no soundness statement** about any verifier. The report says no equation-by-equation review was done by us. It points to upstream's own review as third-party and not reproduced. If the user wants a written walk-through of the verifier equations, that is a separate ticket owned by the user (ENGINEERING C17).
+- **C18 (always):** A2, AC7 and AC8.
+- **C9 (from M6):** applied early to the expectation table (AC5), because that table decides verdicts.
+- Not covered here: C2, C10 and C12 for H (later milestones); C1, C3-C5, C8, C11, C13, C14 and C16 (engine and viewer only).
+
+## Statement checklist lines covered
+None. The statement checklist (C5) lists the relations each engine operation must prove; the harness proves no statement of its own. The closest harness equivalent is the expectation table (AC5) and the regression expectations (AC7), and each row there has a test.
+
+## Evidence to collect (Verifier, from the final tree, with `set -o pipefail`)
+- `bash scripts/check.sh` → exit 0.
+- `cargo test --workspace` → at least 81 passed plus the new tests, 0 failed; ignored tests listed.
+- `sha256sum -c work/CSK-003/tests.lock` → exit 0.
+- `cargo run -q -p sik-zkd-cli -- pins check` → exit 0, with four active verifiers.
+- `bash scripts/zk-diff-harness/build-adapters.sh --check`, then the full build → exit 0 for each adapter; the probe Wasm SHA-256s are recorded.
+- S0 commands and outputs in `UPSTREAM-FACTS.md`, including `git merge-base --is-ancestor` → exit 0.
+- `bash scripts/zk-diff-harness/fetch-forgery.sh` → exit 0 with the SHA-256 match; a tampered copy → exit 1.
+- `"$BB" --version` under each profile; `zkd circuits reproduce-vks` under each profile → table recorded.
+- `cargo test -p sik-zkd-driver -- --ignored` under each available profile → result recorded.
+- `zkd run` under each profile → exit 0. `jq '.regressions'` shows the vulnerable control `accept` and the fixed pin `reject`.
+- `zkd forgery replay --private` (Perch, control) → exit code only, recorded in EVIDENCE. The result detail stays in the private location.
+- `git status --porcelain` after all runs → nothing new under `work/` except `work/CSK-003/`, and nothing private in tracked paths.
+- sha256 manifest of the 2026-11-08 run before and after → identical.
+- `EVIDENCE_NOTICE` and `G_ZK_STATUS` extracted and `cmp`'d against HEAD → identical. Root `Cargo.lock` → unchanged.
+- `cargo mutants …` → survivors listed (if A3 covers it).
+- Claims: `scripts/check-claims.sh` does not exist; the Claims auditor's manual read is recorded instead.
+
+## What these checks cannot catch
+- **One artefact is not a class.** Replaying one published forgery shows how each verifier treats those exact bytes. It does not show that a verifier rejects other forgeries of the same class, for example one built against that verifier's own transcript or VK. A verifier with the same Libra flaw can still reject this artefact for an unrelated reason (proof length, VK parsing, transcript differences). So **"Perch rejects the artefact" does not mean "Perch does not have the flaw"**.
+- **The fix itself is not exercised.** The fixed pin most likely rejects the old-format forgery on format or length alone. Unless upstream publishes a forgery attempt in the new format, nothing here tests the A(1) = 0 check. Fixed-pin `reject` is a format result, not a soundness result.
+- **Byte mutations still cannot build algebraically consistent forgeries.** A clean negative suite, under either profile, is not evidence of soundness.
+- **Uninformative cells.** Negative cells built from a base proof the verifier already rejects (fixed pin with stock ZK proofs, Perch with patched ZK proofs) say nothing. AC10 flags them, but the flag only labels them; it does not add coverage.
+- **The oracles are not ground truth.** Stock bb 0.87.0 is itself in the affected range [P: zkVerify PR #441]. The patched bb is an unaudited third-party fork. Agreement with either is a consistency check.
+- **No review by us.** We did no equation-by-equation review (C17). The only such review is upstream's, and it is not reproduced here.
+- **Mutation testing covers only our code.** `cargo mutants` over the harness's verdict logic shows our tests notice deleted checks in our code. It says nothing about the verifiers.
+- **Costs are not network costs.** Metering is the Soroban test-host cost model on one machine, not a network fee. One run per profile; reproducibility on another machine is not checked.
+- **Facts date.** Upstream facts are as read on the S0 date. Pins and branches can move afterwards.
+- **No zero-knowledge evidence.** The witness-hiding statistic is unchanged and is not evidence of zero-knowledge. G-ZK stays closed.
+- **Fake verifiers.** The unit tests use fake verifiers. Only the S11 runs touch real verifiers, and only for the pins and profiles listed.
+
+## Out of scope
+- Writing, modifying, extending or generating any forgery. Running upstream forging code or scripts. Per-sub-argument "free parameter" attacks (excluded by C18). Submitting anything to testnet or mainnet.
+- Any contact with Nethermind, indextree, Perch, Cavern or OZ. Refreshing the drafts in `drafts/zk-diff-harness/` (ZKD-027). The private Perch note exists only if Perch accepts, and only under D7's location.
+- A bb v5 prover profile; ZKD-024 per-field ZK mutations; ZKD-026 JSON Schema validation; ZKD-031 second matrix; ZKD-032 report diff (M13); `web/` (M14); CI and doc-link fixes (M6).
+- Re-pinning Perch (unless D6's conditional applies, under a new approval).
+- Any edit to `EVIDENCE_NOTICE`, `G_ZK_STATUS`, `docs/CRYPTO-RULES.md`, `docs/GATES.md`, `MILESTONES.md`, `TASKS.md` status, `.claude/**`, `CLAUDE.md`, `AGENTS.md` or `ENGINEERING.md`.
+- C2, C10 and C12 for the harness (later milestones).

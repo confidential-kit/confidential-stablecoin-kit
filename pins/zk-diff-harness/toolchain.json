@@ -1,0 +1,39 @@
+{
+  "schema": "zkd-pins-toolchain/1",
+  "checked_on": "2026-10-31",
+  "note": "Digests: sha256_source says how each value was obtained. 'downloaded' = I downloaded the asset and hashed it; 'github_api_digest' = GitHub release asset digest field; 'perch_script' = equals the pin in stellar-registry/perch scripts/zk-toolchain.sh (also matches github_api_digest where present). Re-verify before trusting (ZKD-003).",
+  "profiles": {
+    "oz": {
+      "nargo": "1.0.0-beta.11",
+      "bb": "0.87.0",
+      "why": "OZ CI (.github/workflows/noir.yml at v0.8.0) pins nargo 1.0.0-beta.11 + bb 0.87.0 and the committed vks/*.vk.bin are reproduced with them. Default for OZ circuits."
+    },
+    "nethermind": {
+      "nargo": "1.0.0-beta.9",
+      "bb": "0.87.0",
+      "why": "The pin Nethermind's verifier and Perch document. Used for the VK-equality spike (ZKD-004): do OZ circuits compile under beta.9 and give byte-identical VKs?"
+    }
+  },
+  "assets": {
+    "nargo": {
+      "1.0.0-beta.9": {
+        "linux-x86_64": { "asset": "nargo-x86_64-unknown-linux-gnu.tar.gz", "url": "https://github.com/noir-lang/noir/releases/download/v1.0.0-beta.9/nargo-x86_64-unknown-linux-gnu.tar.gz", "sha256": "7a7fce332e72a5e81b20570ccdcb8f2b1dfea86e3c724910ddc3133c838a09a2", "sha256_source": "downloaded+perch_script+github_api_digest" },
+        "darwin-arm64": { "asset": "nargo-aarch64-apple-darwin.tar.gz", "url": "https://github.com/noir-lang/noir/releases/download/v1.0.0-beta.9/nargo-aarch64-apple-darwin.tar.gz", "sha256": "50203fcdc9b987aa9b470f776bd497914893c0d39ae5bc09d320b6c5511fde91", "sha256_source": "perch_script+github_api_digest" },
+        "darwin-x86_64": { "asset": "nargo-x86_64-apple-darwin.tar.gz", "url": "https://github.com/noir-lang/noir/releases/download/v1.0.0-beta.9/nargo-x86_64-apple-darwin.tar.gz", "sha256": "4b4bb88b777f720891068c15a1594094168a0ed4f215521858b7a338562929bc", "sha256_source": "perch_script+github_api_digest" }
+      },
+      "1.0.0-beta.11": {
+        "linux-x86_64": { "asset": "nargo-x86_64-unknown-linux-gnu.tar.gz", "url": "https://github.com/noir-lang/noir/releases/download/v1.0.0-beta.11/nargo-x86_64-unknown-linux-gnu.tar.gz", "sha256": "89a014fd3058a059d1bfaf99cd9891eb948a093ec31314a9cf0473488f547795", "sha256_source": "downloaded+github_api_digest" },
+        "darwin-arm64": { "asset": "nargo-aarch64-apple-darwin.tar.gz", "url": "https://github.com/noir-lang/noir/releases/download/v1.0.0-beta.11/nargo-aarch64-apple-darwin.tar.gz", "sha256": "5c0613290be728fcb314a480578a60e0a11cd192d249d08ded44bee7c5eea142", "sha256_source": "github_api_digest" },
+        "darwin-x86_64": { "asset": "nargo-x86_64-apple-darwin.tar.gz", "url": "https://github.com/noir-lang/noir/releases/download/v1.0.0-beta.11/nargo-x86_64-apple-darwin.tar.gz", "sha256": "abfa9dfa1a58b10a1006dd2eabfdb19eba5697df5ca26e1707eaa1b0adfa8ff7", "sha256_source": "github_api_digest" }
+      }
+    },
+    "bb": {
+      "0.87.0": {
+        "linux-x86_64": { "asset": "barretenberg-amd64-linux.tar.gz", "url": "https://github.com/AztecProtocol/aztec-packages/releases/download/v0.87.0/barretenberg-amd64-linux.tar.gz", "sha256": "829b714287085ff4562ba2c64f9c8128463650d833bdd1db5d5a33471dcd67cb", "sha256_source": "downloaded+perch_script (GitHub API digest field is null for this asset)" },
+        "darwin-arm64": { "asset": "barretenberg-arm64-darwin.tar.gz", "url": "https://github.com/AztecProtocol/aztec-packages/releases/download/v0.87.0/barretenberg-arm64-darwin.tar.gz", "sha256": "29007919d4badea047f660f55bcbc38acd6e88f07722cc63f84baec816be1751", "sha256_source": "perch_script+github_api_digest" },
+        "darwin-x86_64": { "asset": "barretenberg-amd64-darwin.tar.gz", "url": "https://github.com/AztecProtocol/aztec-packages/releases/download/v0.87.0/barretenberg-amd64-darwin.tar.gz", "sha256": "a996534031c898b65123197979284aa92bd377c1ebc13318a82476a82f9cc781", "sha256_source": "perch_script+github_api_digest" }
+      }
+    }
+  },
+  "unsupported_hosts": "No pinned bb 0.87.0 asset for linux-arm64 was found among the release assets (amd64-linux, arm64-darwin, amd64-darwin only). The script exits with a message on other hosts."
+}

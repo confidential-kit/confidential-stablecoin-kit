@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+for f in scripts/*.sh scripts/*/*.sh; do bash -n "$f"; done
+
 if ls packages/*/package.json >/dev/null 2>&1 || [ -f web/package.json ]; then
   echo "== TypeScript"
   pnpm check
@@ -18,6 +20,7 @@ else
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets -- -D warnings
   cargo test --workspace
+  cargo run -q -p sik-zkd-cli -- pins check
 fi
 
 for ws in adapters/*/; do

@@ -1,0 +1,13 @@
+{
+  "schema": "zkd-fixture-provenance/1",
+  "captured_on": "2026-11-08",
+  "script": "scripts/capture-toolchain-help.sh",
+  "script_sha256": "83c4fba423478060a91e6b6fb7da29f179e127e90a2ea1e719fff21fa536cbed",
+  "toolchain": { "profile": "oz", "nargo": "1.0.0-beta.11", "bb": "0.87.0" },
+  "sources": [],
+  "commands": ["bb --version", "bb prove --help", "bb verify --help", "bb write_vk --help", "nargo --version", "nargo execute --help", "nargo compile --help"],
+  "files": [{"path":"bb-prove-help.txt","bytes":3197,"sha256":"bff29841860cc28716fb9e1c107164d0877d4047583118ae549a2e2920795acb"},{"path":"bb-verify-help.txt","bytes":2316,"sha256":"476834c00cbbc4766bdb19e4366f9d23c84494539524672eafb47d43e534134d"},{"path":"bb-version.txt","bytes":7,"sha256":"7f70261c5320ab7fa538e77c6d78782efac8f58c1685a00de788444c3af5fb37"},{"path":"bb-write_vk-help.txt","bytes":3876,"sha256":"870f57e6fbe82a385c48ee3b036b11f69b4a74f6ccbb9469d9bf1e2d0217855b"},{"path":"nargo-compile-help.txt","bytes":2609,"sha256":"b055fb56b17debdf5afc5dc8932b89c439c054259c2227a1aede4bddbb388b2b"},{"path":"nargo-execute-help.txt","bytes":3073,"sha256":"344642fdbbe50c9a841f7ab412e5f9915ad3fac2fcaf75524e283ef860c5cab2"},{"path":"nargo-version.txt","bytes":179,"sha256":"e080981d7cbafa5e771d6017c3810c194af2012cfb3a955364273abca37c4514"}],
+  "synthetic": true,
+  "contains_secrets": false,
+  "machine": "linux-x86_64"
+}

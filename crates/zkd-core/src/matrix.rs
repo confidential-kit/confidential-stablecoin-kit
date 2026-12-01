@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The result matrix: what the report generator renders and what `schemas/zk-diff-harness/result-matrix.schema.json`
+//! validates. One [`Cell`] per (verifier, circuit, case).
+
+use crate::circuit::CircuitId;
+use crate::flavour::ProofFlavour;
+use crate::verifier::{RejectKind, Verdict, VerifierId};
+use serde::{Deserialize, Serialize};
+
+/// Schema version written into every JSON result.
+pub const MATRIX_SCHEMA_VERSION: &str = "zkd-result-matrix/2";
+
+/// Kind of test case a cell belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaseKind {
+    /// A valid proof of the given flavour for the circuit's own VK and public inputs.
+    Positive,
+    /// A negative test; the string is the stable mutation name (see `zkd-harness::negative`).
+    Negative(String),
+}
+
+/// Whether the observed verdict matches what the test expects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Expectation {
+    /// The verifier should accept.
+    Accept,
+    /// The verifier should reject cleanly (no crash).
+    Reject,
+    /// No expectation recorded (informational: e.g. flavour the verifier does not claim).
+    None,
+}
+
+/// One measured cell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cell {
+    /// Verifier under test.
+    pub verifier: VerifierId,
+    /// Circuit the case targets.
+    pub circuit: CircuitId,
+    /// Flavour of the proof presented.
+    pub proof_flavour: ProofFlavour,
+    /// Case kind.
+    pub case: CaseKind,
+    /// Flavour the caller required (`require_flavour` in the adapter request), if any.
+    pub required_flavour: Option<ProofFlavour>,
+    /// SHA-256 over `vk || proof || public_inputs` as presented (to reproduce the case).
+    pub input_sha256: String,
+    /// Native reference verdict (`bb verify` at the pinned version) for the same bytes, if run.
+    /// Only `accept` or `reject` (bb failing for any reason counts as reject).
+    pub oracle_verdict: Option<Verdict>,
+    /// Expected verdict class.
+    pub expected: Expectation,
+    /// Observed verdict.
+    pub verdict: Verdict,
+    /// Reject reason class when rejected.
+    pub reject_kind: Option<RejectKind>,
+    /// Verifier's own message, verbatim.
+    pub detail: String,
+    /// Soroban CPU instructions, if metered.
+    pub cpu_instructions: Option<u64>,
+    /// Soroban memory bytes, if metered.
+    pub memory_bytes: Option<u64>,
+}
+
+impl Cell {
+    /// True when the observed verdict violates the expectation. A [`Verdict::Crash`] on a case
+    /// expecting a clean reject counts as a violation.
+    pub fn is_violation(&self) -> bool {
+        match self.expected {
+            Expectation::Accept => self.verdict != Verdict::Accept,
+            Expectation::Reject => self.verdict != Verdict::Reject,
+            Expectation::None => false,
+        }
+    }
+}
+
+/// Pinned identity of one verifier build, recorded in the report so a reviewer can reproduce it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifierRecord {
+    /// Verifier key.
+    pub verifier: VerifierId,
+    /// Git URL.
+    pub repo: String,
+    /// Pinned commit SHA.
+    pub rev: String,
+    /// SPDX licence as read.
+    pub licence: String,
+    /// Audit status in one phrase (e.g. "non-ZK path audited by OpenZeppelin at 661db07; ZK unaudited").
+    pub audit_status: String,
+}
+
+/// Result of the witness-hiding sanity statistic for one circuit and flavour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WitnessHidingRow {
+    /// Circuit.
+    pub circuit: CircuitId,
+    /// Flavour proved.
+    pub flavour: ProofFlavour,
+    /// Number of proofs generated from the *same* witness.
+    pub proofs: usize,
+    /// Number of distinct proof byte strings among them.
+    pub distinct: usize,
+    /// Mean fraction of 32-byte proof words that differ between two proofs of the same witness.
+    pub mean_word_difference: f64,
+    /// Expected pattern: non-ZK `distinct == 1`, ZK `distinct == proofs`.
+    pub matches_expectation: bool,
+}
+
+/// The whole result document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResultMatrix {
+    /// [`MATRIX_SCHEMA_VERSION`].
+    pub schema: String,
+    /// ISO date of the run.
+    pub generated_on: String,
+    /// Always [`crate::EVIDENCE_NOTICE`].
+    pub notice: String,
+    /// Always [`crate::G_ZK_STATUS`].
+    pub gate_status: String,
+    /// Toolchain used to generate proofs, e.g. `nargo 1.0.0-beta.11, bb 0.87.0`.
+    pub toolchain: String,
+    /// OZ circuits commit the VKs and circuits came from.
+    pub circuits_rev: String,
+    /// Pinned verifier builds.
+    pub verifiers: Vec<VerifierRecord>,
+    /// All cells.
+    pub cells: Vec<Cell>,
+    /// Witness-hiding sanity rows.
+    pub witness_hiding: Vec<WitnessHidingRow>,
+}
+
+impl ResultMatrix {
+    /// An empty matrix carrying the mandatory notices.
+    pub fn new(generated_on: &str, toolchain: &str, circuits_rev: &str) -> Self {
+        Self {
+            schema: MATRIX_SCHEMA_VERSION.to_string(),
+            generated_on: generated_on.to_string(),
+            notice: crate::EVIDENCE_NOTICE.to_string(),
+            gate_status: crate::G_ZK_STATUS.to_string(),
+            toolchain: toolchain.to_string(),
+            circuits_rev: circuits_rev.to_string(),
+            verifiers: Vec::new(),
+            cells: Vec::new(),
+            witness_hiding: Vec::new(),
+        }
+    }
+
+    /// Cells that violate their expectation.
+    pub fn violations(&self) -> impl Iterator<Item = &Cell> {
+        self.cells.iter().filter(|c| c.is_violation())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cell(expected: Expectation, verdict: Verdict) -> Cell {
+        Cell {
+            verifier: VerifierId::PerchZk,
+            circuit: CircuitId::Register,
+            proof_flavour: ProofFlavour::UltraKeccakZk,
+            case: CaseKind::Positive,
+            required_flavour: None,
+            input_sha256: String::new(),
+            oracle_verdict: None,
+            expected,
+            verdict,
+            reject_kind: None,
+            detail: String::new(),
+            cpu_instructions: None,
+            memory_bytes: None,
+        }
+    }
+
+    #[test]
+    fn crash_on_a_reject_case_is_a_violation() {
+        assert!(cell(Expectation::Reject, Verdict::Crash).is_violation());
+        assert!(!cell(Expectation::Reject, Verdict::Reject).is_violation());
+        assert!(cell(Expectation::Accept, Verdict::Reject).is_violation());
+        assert!(!cell(Expectation::None, Verdict::Crash).is_violation());
+    }
+
+    #[test]
+    fn new_matrix_carries_the_notices() {
+        let m = ResultMatrix::new("2026-10-31", "t", "r");
+        assert!(m.notice.contains("not an audit"));
+        assert!(m.gate_status.contains("CLOSED"));
+        assert_eq!(m.violations().count(), 0);
+    }
+}

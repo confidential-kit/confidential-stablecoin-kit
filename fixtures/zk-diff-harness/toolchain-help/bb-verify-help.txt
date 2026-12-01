@@ -1,0 +1,38 @@
+Verify a proof.
+Usage: bb verify [OPTIONS]
+
+Options:
+  -h,--help              Print this help message and exit
+  -i,--public_inputs_path
+                         Path to public inputs.
+  -p,--proof_path        Path to a proof.
+  -k,--vk_path           Path to a verification key.
+  -v,--verbose,--verbose_logging
+                         Output all logs to stderr.
+  -d,--debug_logging     Output debug logs to stderr.
+  -s,--scheme [BB_SCHEME]
+                         The type of proof to be constructed. This can specify a
+                         proving system, an accumulation scheme, or a particular type
+                         of circuit to be constructed and proven for some implicit
+                         scheme.
+                         Options: {client_ivc, avm, ultra_honk}
+  -c,--crs_path          Path CRS directory. Missing CRS files will be retrieved from
+                         the internet.
+  --oracle_hash          The hash function used by the prover as random oracle
+                         standing in for a verifier's challenge generation. Poseidon2
+                         is to be used for proofs that are intended to be verified
+                         inside of a circuit. Keccak is optimized for verification in
+                         an Ethereum smart contract, where Keccak has a privileged
+                         position due to the existence of an EVM precompile. Starknet
+                         is optimized for verification in a Starknet smart contract,
+                         which can be generated using the Garaga library.
+                         Options: {poseidon2, keccak, starknet}
+  --zk                   Use a zk version of --scheme, if available.
+  --ipa_accumulation     Accumulate/Aggregate IPA (Inner Product Argument) claims
+  --init_kzg_accumulator Initialize pairing point accumulator.
+  --honk_recursion       Instruct the prover that this circuit will be recursively
+                         verified with UltraHonk (1) or with UltraRollupHonk (2).
+                         Ensures a pairing point accumulator (and additionally an IPA
+                         claim when UltraRollupHonk) is added to the public inputs of
+                         the proof.
+  --recursive            Do some things relating to recursive verification and KZG...

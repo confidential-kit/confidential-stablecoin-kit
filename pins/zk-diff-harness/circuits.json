@@ -1,0 +1,22 @@
+{
+  "schema": "zkd-pins-circuits/1",
+  "checked_on": "2026-10-31",
+  "repo": "https://github.com/OpenZeppelin/stellar-contracts",
+  "licence": "MIT",
+  "rev": "ddc327eb92d63709436da3a8455f641c2d5476c5",
+  "tag": "v0.8.0",
+  "circuits_path": "packages/confidential/circuits",
+  "vks_path": "packages/confidential/circuits/vks",
+  "nargo_ci_pin": "1.0.0-beta.11",
+  "nargo_manifest_compiler_version": "=1.0.0",
+  "bb_ci_pin": "0.87.0",
+  "tag_note": "Tag v0.8.0 resolves to the release-prep commit (#950). main has moved since (pushed 2026-10-24); the harness pins the tag commit, not main.",
+  "circuits": [
+    { "id": "register",         "package": "circuit_register",         "oz_circuit_type": 0,   "circuit_size": 8192,  "log_circuit_size": 13, "vk_public_inputs_size": 22, "user_public_inputs": 6,  "vk_sha256": "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51" },
+    { "id": "withdraw",         "package": "circuit_withdraw",         "oz_circuit_type": 1,   "circuit_size": 16384, "log_circuit_size": 14, "vk_public_inputs_size": 32, "user_public_inputs": 16, "vk_sha256": "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74" },
+    { "id": "transfer",         "package": "circuit_transfer",         "oz_circuit_type": 2,   "circuit_size": 16384, "log_circuit_size": 14, "vk_public_inputs_size": 41, "user_public_inputs": 25, "vk_sha256": "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963" },
+    { "id": "spender_transfer", "package": "circuit_spender_transfer", "oz_circuit_type": 3,   "circuit_size": 16384, "log_circuit_size": 14, "vk_public_inputs_size": 41, "user_public_inputs": 25, "vk_sha256": "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc" },
+    { "id": "set_spender",      "package": "circuit_set_spender",      "oz_circuit_type": 4,   "circuit_size": 16384, "log_circuit_size": 14, "vk_public_inputs_size": 42, "user_public_inputs": 26, "vk_sha256": "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656" },
+    { "id": "clawback",         "package": "circuit_clawback",         "oz_circuit_type": 100, "circuit_size": 8192,  "log_circuit_size": 13, "vk_public_inputs_size": 27, "user_public_inputs": 11, "vk_sha256": "665eb9cf680c89228084647b0d601183f44678c259ed400bd08226024310560b" }
+  ]
+}

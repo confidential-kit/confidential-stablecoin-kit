@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/sik/zk-diff-harness/result-matrix.schema.json",
+  "title": "zkd-result-matrix/2",
+  "description": "Output of `zkd run` and input of `zkd report`. Evidence for reviewers, not an audit and not a proof of zero-knowledge.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "generated_on", "notice", "gate_status", "toolchain", "circuits_rev", "verifiers", "cells", "witness_hiding"],
+  "properties": {
+    "schema": { "const": "zkd-result-matrix/2" },
+    "generated_on": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "notice": { "type": "string", "minLength": 20, "description": "Must equal sik_zkd_core::EVIDENCE_NOTICE; the report generator refuses anything else." },
+    "gate_status": { "type": "string", "pattern": "^G-ZK: " },
+    "toolchain": { "type": "string" },
+    "circuits_rev": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "verifiers": { "type": "array", "items": { "$ref": "#/$defs/verifier_record" } },
+    "cells": { "type": "array", "items": { "$ref": "#/$defs/cell" } },
+    "witness_hiding": { "type": "array", "items": { "$ref": "#/$defs/witness_hiding_row" } }
+  },
+  "$defs": {
+    "verifier_id": { "enum": ["nethermind_main", "nethermind_pr38", "perch_zk"] },
+    "circuit_id": { "enum": ["register", "withdraw", "transfer", "spender_transfer", "set_spender", "clawback"] },
+    "flavour": { "enum": ["ultra_keccak", "ultra_keccak_zk"] },
+    "verdict": { "enum": ["accept", "reject", "crash", "unsupported"] },
+    "reject_kind": { "enum": ["vk_load", "invalid_input", "sumcheck_failed", "shplonk_failed", "other"] },
+    "case_kind": {
+      "description": "serde externally-tagged enum: the string \"positive\" or {\"negative\": \"<mutation name>\"}.",
+      "oneOf": [
+        { "const": "positive" },
+        { "type": "object", "additionalProperties": false, "required": ["negative"], "properties": { "negative": { "type": "string", "minLength": 1 } } }
+      ]
+    },
+    "verifier_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verifier", "repo", "rev", "licence", "audit_status"],
+      "properties": {
+        "verifier": { "$ref": "#/$defs/verifier_id" },
+        "repo": { "type": "string" },
+        "rev": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "licence": { "type": "string" },
+        "audit_status": { "type": "string" }
+      }
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verifier", "circuit", "proof_flavour", "case", "required_flavour", "input_sha256", "oracle_verdict", "expected", "verdict", "reject_kind", "detail", "cpu_instructions", "memory_bytes"],
+      "properties": {
+        "verifier": { "$ref": "#/$defs/verifier_id" },
+        "circuit": { "$ref": "#/$defs/circuit_id" },
+        "proof_flavour": { "$ref": "#/$defs/flavour" },
+        "case": { "$ref": "#/$defs/case_kind" },
+        "required_flavour": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/flavour" }] },
+        "input_sha256": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
+        "oracle_verdict": { "oneOf": [{ "type": "null" }, { "enum": ["accept", "reject"] }] },
+        "expected": { "enum": ["accept", "reject", "none"] },
+        "verdict": { "$ref": "#/$defs/verdict" },
+        "reject_kind": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/reject_kind" }] },
+        "detail": { "type": "string" },
+        "cpu_instructions": { "type": ["integer", "null"], "minimum": 0 },
+        "memory_bytes": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "witness_hiding_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["circuit", "flavour", "proofs", "distinct", "mean_word_difference", "matches_expectation"],
+      "properties": {
+        "circuit": { "$ref": "#/$defs/circuit_id" },
+        "flavour": { "$ref": "#/$defs/flavour" },
+        "proofs": { "type": "integer", "minimum": 2 },
+        "distinct": { "type": "integer", "minimum": 1 },
+        "mean_word_difference": { "type": "number", "minimum": 0, "maximum": 1 },
+        "matches_expectation": { "type": "boolean" }
+      }
+    }
+  }
+}

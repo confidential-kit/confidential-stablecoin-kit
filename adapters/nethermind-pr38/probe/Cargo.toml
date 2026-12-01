@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Probe contract for `nethermind_pr38`: exposes the verifier as one contract function so the adapter can run it
+# as Wasm under Soroban metering. Built only for wasm32v1-none (scripts/build-adapters.sh).
+[package]
+name = "zkd-probe-nethermind-pr38"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+# PR #38 uses `alloc`; its own contract enables soroban-sdk "alloc" the same way.
+soroban-sdk = { workspace = true, features = ["alloc"] }
+ultrahonk_soroban_verifier = { workspace = true }

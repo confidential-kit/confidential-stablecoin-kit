@@ -1,0 +1,126 @@
+{
+  "schema": "zkd-run/1",
+  "notice": "Evidence for reviewers, not an audit and not a proof of zero-knowledge. A statistical difference between ZK proofs of one witness is a witness-hiding sanity check only. Gate G-ZK stays closed until a ZK verifier is merged upstream, released, adopted by the token in use, and independently audited.",
+  "gate_status": "G-ZK: CLOSED (OZ verifier is non-ZK; no ZK verifier merged upstream)",
+  "generated_on": "2026-11-08",
+  "started_unix": 1794161405,
+  "duration_seconds": 800,
+  "machine": "Linux 7.1.4-102.fc43.x86_64 x86_64",
+  "cpus": 4,
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "toolchain_profile": "oz",
+  "nargo": {
+    "path": ".toolchain/nargo-1.0.0-beta.11/nargo",
+    "version": "nargo version = 1.0.0-beta.11",
+    "sha256": "4180b2790f32cf02149e996338950800f17f7de4083f62c06d8f70829978ad80"
+  },
+  "bb": {
+    "path": ".toolchain/bb-0.87.0/bb",
+    "version": "0.87.0",
+    "sha256": "547ff6910b4c93b29ea9efffdfc36a6c9d59299a62f4251aa6f1ccb01421a164"
+  },
+  "circuits_repo": "https://github.com/OpenZeppelin/stellar-contracts",
+  "circuits_rev": "ddc327eb92d63709436da3a8455f641c2d5476c5",
+  "witness_source": "OZ's matches_fixture happy-path tuple from <circuit>/src/tests.nr at the pinned commit (synthetic test vectors, e.g. sk = 0xdead), parsed by sik-zkd-driver::witness and checked by nargo execute",
+  "metering": "Soroban test host (soroban-sdk testutils of each adapter's SDK major), verifier compiled to wasm32v1-none as a probe contract and invoked once per case with the budget reset to unlimited; CPU instructions and memory bytes charged to that invocation (VM instantiation, VK parsing, verification). A cost-model measurement on this machine, not a network measurement.",
+  "adapters": [
+    {
+      "protocol": "zkd-adapter/1",
+      "verifier": "nethermind_main",
+      "verifier_rev": "9aae9581eab7bc4c69209c0322e54e119ed3180e",
+      "soroban_sdk_major": 28,
+      "flavours": [
+        "ultra_keccak"
+      ],
+      "probe_wasm_sha256": "1bd021e2a0d3e5c2d625a8027f0ebbf2c26cda39355ce36082ad4323c9ef9354"
+    },
+    {
+      "protocol": "zkd-adapter/1",
+      "verifier": "nethermind_pr38",
+      "verifier_rev": "de1dfa75cd6f86409eabb633ea741d0795e7b487",
+      "soroban_sdk_major": 26,
+      "flavours": [
+        "ultra_keccak",
+        "ultra_keccak_zk"
+      ],
+      "probe_wasm_sha256": "04a0ad33877f014413df0db930da7f7d367840fcab168a017aff68d79888fa92"
+    },
+    {
+      "protocol": "zkd-adapter/1",
+      "verifier": "perch_zk",
+      "verifier_rev": "2258433aa340428d65676cd269c8e4240674deb1",
+      "soroban_sdk_major": 27,
+      "flavours": [
+        "ultra_keccak",
+        "ultra_keccak_zk"
+      ],
+      "probe_wasm_sha256": "e1fabdacd95dbff8531a48e23849c15ebb7dc55704537f2b10bea223116c6964"
+    }
+  ],
+  "plan": {
+    "circuits": [
+      "register",
+      "withdraw",
+      "transfer",
+      "spender_transfer",
+      "set_spender",
+      "clawback"
+    ],
+    "verifiers": [
+      "nethermind_main",
+      "nethermind_pr38",
+      "perch_zk"
+    ],
+    "flavours": [
+      "ultra_keccak",
+      "ultra_keccak_zk"
+    ],
+    "repeats": 5,
+    "fuzz_per_proof": 32,
+    "fuzz_seed": 104372539625736,
+    "jobs": 2,
+    "oracle": true,
+    "adapter_timeout_seconds": 120
+  },
+  "cases": 756,
+  "cells": 2268,
+  "violations": 0,
+  "vks": [
+    {
+      "circuit": "register",
+      "sha256": "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51",
+      "matches_committed": true,
+      "same_key_both_flavours": true
+    },
+    {
+      "circuit": "withdraw",
+      "sha256": "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74",
+      "matches_committed": true,
+      "same_key_both_flavours": true
+    },
+    {
+      "circuit": "transfer",
+      "sha256": "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963",
+      "matches_committed": true,
+      "same_key_both_flavours": true
+    },
+    {
+      "circuit": "spender_transfer",
+      "sha256": "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc",
+      "matches_committed": true,
+      "same_key_both_flavours": true
+    },
+    {
+      "circuit": "set_spender",
+      "sha256": "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656",
+      "matches_committed": true,
+      "same_key_both_flavours": true
+    },
+    {
+      "circuit": "clawback",
+      "sha256": "665eb9cf680c89228084647b0d601183f44678c259ed400bd08226024310560b",
+      "matches_committed": true,
+      "same_key_both_flavours": true
+    }
+  ]
+}

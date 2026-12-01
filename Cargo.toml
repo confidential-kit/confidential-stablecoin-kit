@@ -3,12 +3,19 @@
 # confidential-stablecoin-kit: DEMO-ONLY, TESTNET-ONLY, unaudited.
 # One Cargo workspace for the engine (sik-ce-*) and harness (sik-zkd-*) crates (docs/adr/ADR-0001-monorepo.md).
 # Kept OUT of this workspace (own [workspace], own Cargo.lock) because their soroban-sdk majors cannot share a lockfile:
-#   adapters/nethermind-main  soroban-sdk 26.1.1
+#   adapters/nethermind-main  soroban-sdk 28.0.0
 #   adapters/perch-zk         soroban-sdk 27.0.6
-#   adapters/nethermind-pr38  soroban-sdk 28.0.0
+#   adapters/nethermind-pr38  soroban-sdk 26.1.1
 [workspace]
 resolver = "2"
-members = []
+members = [
+    "crates/zkd-core",
+    "crates/zkd-driver",
+    "crates/zkd-verifiers",
+    "crates/zkd-harness",
+    "crates/zkd-report",
+    "crates/zkd-cli",
+]
 
 [workspace.package]
 version = "0.0.0"
@@ -25,9 +32,20 @@ hex = "0.4"
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }
 
+sik-zkd-core = { path = "crates/zkd-core" }
+sik-zkd-driver = { path = "crates/zkd-driver" }
+sik-zkd-verifiers = { path = "crates/zkd-verifiers" }
+sik-zkd-harness = { path = "crates/zkd-harness" }
+sik-zkd-report = { path = "crates/zkd-report" }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+
+# zk-diff-harness: dependencies (sha2, hex, serde_json) optimised in test/dev builds. Its tests hash and
+# hex-encode thousands of 16 KB proofs, which is ~20x slower unoptimised. Our own crates stay debug.
+[profile.dev.package."*"]
+opt-level = 2
 
 # Host binaries (ce CLI, zkd CLI, harness): unwind on panic, keep overflow checks.
 [profile.release]

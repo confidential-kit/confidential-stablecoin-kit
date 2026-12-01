@@ -166,3 +166,126 @@ None. Tier B move: no new tests, no `tests.lock`.
 - The secret scan is a pattern scan of 79 files, not proof that no secret is present.
 - Reproducibility was shown on one machine with one toolchain and a local crate cache.
 - Logs and scripts under `work/*/logs/` are git-ignored; only this file would be committed. Scratch builds can disappear on cleanup.
+
+---
+
+# Evidence: CSK-004 part 2 (testnet runner in `packages/engine-testnet`)
+
+Part 1 above is unchanged. Everything in this section was run by the Verifier on 2026-12-02, from about 00:10 to 00:26 (+01:00), offline, with `set -o pipefail`, no install, no network, no commit. Logs are under `work/CSK-004/logs/` with the prefix `v2-`.
+
+Tree: HEAD `8069cbd9ea72f3899c2986e886719bd91a7f3645` (the part 1 files are now committed in earlier commits). Uncommitted at run time: `MIGRATION.md`, `tsconfig.json`, `packages/engine-testnet/` (new), `pnpm-lock.yaml` (new), and the files that belong to CSK-003 step S2 (`crates/zkd-cli/*`, `crates/zkd-driver/tests/*`, `docs/zk-diff-harness/{DEPLOY,witness-source}.md`, `work/CSK-003/*`). **The tree under test includes those CSK-003 files, and the Rust run in `check.sh` therefore compiles and tests them.**
+Tree hash: sha256 of the sha256 manifest of every tracked or untracked, not ignored file (script `logs/v-treehash.sh`), excluding `work/CSK-004/` and `work/CSK-003/`: `923e88673f2b43d8d725b288e86a393e4ecfbd73d3d69f8f7093523757587128` (208 files). The manifest taken before the runs and the one taken after are identical on that basis (`v2-tree-before.excl003.manifest`, `v2-tree-after.excl003.manifest`). With `work/CSK-003/` included the two manifests differ, because `work/CSK-003/CONTRACT.md` was edited and `work/CSK-003/REVIEW-S2.md` was added while the Verifier was running; no CSK-004 part 2 file changed.
+Last edit of the files under test: `MIGRATION.md` 2026-12-02 00:07:51, `pnpm-lock.yaml` 00:06:25, `tsconfig.json` 2026-12-01 23:41:48, `packages/engine-testnet/{package.json,run.ts}` 2026-12-01 23:36.
+
+Verdict: every command run exited 0 and every part 2 criterion that can be checked offline is met. Two points need the Lead's or user's attention: the `follow-redirects` version difference in the lockfile (F6) and that `run.ts` runs `main()` as soon as it is loaded (F7). The ticket is not marked done.
+
+## The install was not run by the Verifier
+`pnpm install` ran twice, by the Lead and the implementer, with network access the user approved on 2026-12-01. The Verifier did not run it and did not use the network. Their logs:
+- `p2-install.log`, exit file `p2-install.exit` = `exit=143`, started 23:37:11. This attempt did not finish: the log ends at registry timeouts (`ETIMEDOUT` on `@types/node` and `typescript`, retries left 2). Exit 143 means it was terminated. It produced no lockfile.
+- `p2-install2.log`, `p2-install2.exit` = `exit=0`, started 23:50:35, "Done in 15m 48.3s using pnpm v10.22.0", `Packages: +45`, `@types/node 24.19.2`, `typescript 7.0.2`. This is the install behind the current `pnpm-lock.yaml` (written 00:06:25).
+The log shows several registry timeouts and retries during the second run as well. Whether anything other than the registry was contacted was not checked by the Verifier.
+Earlier checks `p2-pnpm-check.log` and `p2-check.log` (exit 2, "Cannot find type definition file for 'node'") ran before the install finished and are superseded by the runs below; `p2-pnpm-check2.log` (exit 0) is the Lead's rerun after it.
+
+## Runs (Verifier)
+
+| # | Command | Exit | Log |
+|---|---|---|---|
+| 16 | `diff -u ../confidential-engine/testnet/{run.ts,package.json,tsconfig.json}` against `packages/engine-testnet/` | diff exit 1, 1, 0 (differences expected) | `v2-run.ts.diff`, `v2-package.json.diff`; hunks listed below |
+| 17 | `python3 -I v2-lockcmp.py` and `diff` of the two lockfiles | 0 / 1 (differences expected) | `v2-lockcmp.log`, `v2-lock.diff` |
+| 18 | `pnpm check` (root) | 0 | `v2-pnpm-check.log`, `v2-pnpm-check.exit` |
+| 19 | `pnpm exec tsc --noEmit -p tsconfig.json --listFilesOnly` | 0 | `v2-tsc-files.log` |
+| 20 | `pnpm --filter @sik/engine-testnet check` (`tsc --noEmit -p .`) | 0 | `v2-pkg-check.log` |
+| 21 | `CARGO_NET_OFFLINE=true RUSTUP_AUTO_INSTALL=0 bash scripts/check.sh` | 0 | `v2-check.log`, `v2-check.exit` |
+| 22 | Secret patterns over the new files | 0 hits for key patterns | `v2-secrets.log` |
+| 23 | Manifests before and after, git status before and after | see tree line above | `v2-tree-*.manifest`, `v2-git-status-*.txt` |
+
+pnpm 10.22.0, node v24.18.0, rustc and stellar as in part 1.
+
+## Diff against `../confidential-engine/testnet`, every hunk
+
+`tsconfig.json` in the package: byte-identical to the source (diff exit 0).
+
+`package.json`: one hunk.
+1. `"name": "@sik/confidential-engine-testnet"` becomes `"@sik/engine-testnet"`. Allowed (name change). Dependency versions are identical: `@stellar/stellar-sdk` 17.4.0, `@types/node` 24.19.2, `typescript` 7.0.2, the same `run` and `check` scripts, same description (the G-ZK sentence is unchanged), same `engines`.
+
+`run.ts`: six hunks, all path strings, no logic change.
+
+| # | Line (kit) | Change | Class |
+|---|---|---|---|
+| 1 | 14 | comment: `data/testnet-run/run-<date>.json` becomes `fixtures/confidential-engine/testnet-run/run-<date>.json` | path string, in a comment |
+| 2 | 19 | comment "Usage": `(cd testnet && pnpm install && node run.ts)  [needs ../target/debug/ce ...]` becomes `(pnpm install at the repo root; cd packages/engine-testnet && node run.ts)  [needs ../../target/debug/ce ...]` | path string and a few words of instruction, in a comment |
+| 3 | 44 | `const ROOT = join(HERE, '..')` becomes `join(HERE, '..', '..')` | path (repo root two levels up, as the contract states) |
+| 4 | 46 | `WASM` default: `target/wasm32v1-none/release/sik_ce_contract.wasm` becomes `target/wasm32v1-none/release-wasm/sik_ce_contract.wasm` | path string |
+| 5 | 693 | provenance `script: 'testnet/run.ts'` becomes `'packages/engine-testnet/run.ts'` | path string |
+| 6 | 724 | `join(ROOT, 'data/testnet-run')` becomes `join(ROOT, 'fixtures/confidential-engine/testnet-run')` | path string |
+
+No other hunk. In particular: the testnet allow-list and passphrase guards, friendbot, RPC URL default, `ce_binary` string (`target/debug/ce (sik-ce-client)`, still right: crate `sik-ce-client`, bin `ce`), the G-ZK sentence in the file header and the `secrets:` provenance sentence are unchanged. Hunks 3 and 4 are the only ones that change a value the program uses at run time; both equal the contract text. Verified separately: with the new `ROOT` the Wasm path resolves to this repo's `target/wasm32v1-none/release-wasm/sik_ce_contract.wasm` (exists, 45,992 B, from the part 1 build) and the output folder to `fixtures/confidential-engine/testnet-run/` (exists, holds the two copied recorded files, dated 2026-11-08).
+
+## Lockfile: `pnpm-lock.yaml` against `../confidential-engine/testnet/pnpm-lock.yaml`
+
+Parsed with PyYAML and compared entry by entry (`v2-lockcmp.log`); plain `diff` in `v2-lock.diff`.
+- `lockfileVersion` 9.0 both; `settings` equal.
+- `packages:` 64 entries in each; `snapshots:` 64 in each. **63 entries are identical** in both sections (version, resolution integrity, engines, peer dependencies, dependency edges).
+- **Exactly one package differs: `follow-redirects` 1.16.2 (source) to 1.16.3 (kit).** Confirmed, same as the Lead found. Its integrity hash differs, as it must for a different version (source `sha512-/kVP2U8z...`, kit `sha512-toOSoqN6...`). Because `axios@1.20.0` depends on it, the `axios@1.20.0` snapshot entry changes its `follow-redirects:` line to 1.16.3. This is a consequence of the same difference, not a second one. No other entry differs.
+- The source pins `follow-redirects` only through `axios` (a transitive dependency of `@stellar/stellar-sdk`); nothing in the package's `package.json` asks for it, so the cause is most likely a fresh resolution taking a newer release (inferred; the install's resolution log was not examined).
+- Importers: source has one importer `.`; the kit has `.` (root, devDependencies `@types/node ^24.0.0` and `typescript ^7.0.2`, resolved to 24.19.2 and 7.0.2) and `packages/engine-testnet`. The kit's `packages/engine-testnet` importer is equal to the source's `.` importer (specifiers and resolved versions: sdk 17.4.0, `@types/node` 24.19.2, `typescript` 7.0.2).
+- The contract asked for "resolved versions of the engine's dependencies equal the source lock; list any that differ". Result: all equal except `follow-redirects`. That is a finding, not a silent upgrade; `MIGRATION.md` row 46 states it. Not checked: what 1.16.3 changes compared with 1.16.2 (no network, no changelog read); G-LICENCE for the new version was not checked (the Verifier did not read its licence).
+
+## `pnpm check` and `scripts/check.sh`
+
+- `pnpm check` (run 18): exit 0. `tsc --noEmit -p tsconfig.json` clean, then `node --test "packages/*/test/*.test.ts"` printed `tests 0, suites 0, pass 0, fail 0`. **There are no test files; the zero-test pass is the "no test files" pass the contract allows.** So the TypeScript gate for this package is the type check only.
+- The typecheck does reach `run.ts`: `tsc --listFilesOnly` (run 19) lists exactly one project file outside `node_modules`, `packages/engine-testnet/run.ts`, plus 780 files from `node_modules` (597 under `@stellar/stellar-sdk`). So the root `include` entry `packages/engine-testnet/*.ts` works and the SDK types resolve from the install. A deliberate type error was not introduced to show the check fails when it should.
+- `pnpm --filter @sik/engine-testnet check` (run 20): exit 0.
+- `bash scripts/check.sh` (run 21): exit 0, ends "== all checks passed". Compared with part 1, the "TypeScript" step no longer skips; it ran `pnpm check` (exit 0, 0 tests). Then fmt check, clippy `-D warnings`, `cargo test --workspace`, harness pins check, engine ticket-id check, claims check ("check-todos: ok", "check-claims: ok"), vector regeneration diff, "vector schema: ok", and `cargo check --locked` in the three adapters.
+- Rust test totals in this run: 137 passed, 0 failed, 2 ignored. Engine: 1 + 15 + 9 + 17 + 3 = **45 passed**, same as part 1. The harness count is higher than part 1's 81 because the tree includes the CSK-003 S2 test files (`crates/zkd-cli/tests/scratch_defaults.rs`, `crates/zkd-driver/tests/scratch_paths.rs` and the cli unit tests); those are not CSK-004's and were not reviewed here. The 2 ignored are the same two as in part 1.
+- `node_modules/` is ignored: `git check-ignore` matches `.gitignore:2:node_modules/` for both `node_modules` and `packages/engine-testnet/node_modules`; neither appears in `git status`.
+- `sha256sum -c work/CSK-004/tests.lock`: no lock exists (Tier B), as in part 1.
+
+## Secrets and network at load time
+
+Scan of `packages/engine-testnet/{run.ts,package.json,tsconfig.json}`, `pnpm-lock.yaml`, `tsconfig.json` (`v2-secrets.log`):
+- No Stellar secret seed pattern (`S` plus 55 base32 characters), no PEM or private-key block, no Stellar public key literal, no 64-hex literal, in any of the five files. Only matches for the words secret/seed/token are identifiers and comments in `run.ts` (for example `enc.secret`, the G-SECRETS comments, the `secrets:` provenance sentence). The only files in the package folder are the three source files and the ignored `node_modules/`; no `.env` or key file.
+- Keys in `run.ts` come from `Keypair.random()` inside `main()` (five throwaway keypairs), never written to disk; unchanged from the source.
+
+Network at import time:
+- Top-level code before `main()` makes no network call: it reads env vars, builds the paths, checks the passphrase and the RPC host allow-list (testnet host or localhost; a non-testnet host throws), and constructs `new rpc.Server(RPC_URL)` (an object, no request). `fetch` is used only inside `friendbot()`, and the RPC requests (`getVersionInfo`, `getNetwork`, ...) are inside `main()`.
+- **F7: but `main()` is called unconditionally at the bottom of the file (line 733, `main().catch(...)`), exactly as in the source (line 733 there too). `run.ts` is a script, not a module that can be imported safely: loading it, by `node run.ts` or `import`, starts the run, which contacts the testnet RPC and friendbot and writes to `fixtures/confidential-engine/testnet-run/`.** Nothing loads it today: `tsc` only parses it, and the `pnpm test` glob (`packages/*/test/*.test.ts`) matches nothing. Any future test that imports it would trigger a testnet run. Not changed (the contract forbids logic changes); noted for the Lead.
+- The Verifier did not run `run.ts` and made no network call.
+
+## Acceptance criteria, part 2
+
+| Criterion | Result |
+|---|---|
+| Package holds the three source files, same dependency versions; only path strings change in `run.ts` | met: 6 path-string hunks, `package.json` name only, `tsconfig.json` identical; versions 17.4.0 / 7.0.2 / 24.19.2 |
+| Root `pnpm-lock.yaml` from one `pnpm install`; engine versions equal source, differences listed | lock exists; **one difference, `follow-redirects` 1.16.2 to 1.16.3** (63 of 64 equal). "One install": the logs show two attempts, the first terminated by a timeout (exit 143, no lock written), the second exit 0. The Verifier cannot show from logs that only one lock-writing install happened, but only the second finished |
+| Root `tsconfig.json` covers `packages/engine-testnet/*.ts`; `pnpm check` exits 0; no-test pass stated | met; no test files (0 tests) |
+| `scripts/check.sh` exits 0; `node_modules/` ignored | met |
+| `MIGRATION.md` testnet row `done (M4)` | met, with an added note in the row: `done (M4; install resolved follow-redirects 1.16.3 where the source lock has 1.16.2, all other 63 packages equal)`. The note is accurate (64 packages, 63 equal) |
+| No testnet run, no key generation, no network call other than the install | no run by the Verifier; I did not audit the Lead's and implementer's shell history; the `p2-*` logs show only the install and pnpm check runs. No `run-2026-12-*.json` exists in `fixtures/confidential-engine/testnet-run/` (only the two copies dated 2026-11-08). `../confidential-engine/testnet` files and `node_modules` are dated 2026-11-08 (unchanged); see the source note below |
+
+## Claims check
+No implementer hand-off text was given to the Verifier. Compared the Lead's statements instead: "one difference, follow-redirects 1.16.2 to 1.16.3": confirmed by run 17. `MIGRATION.md` "all other 63 packages equal": confirmed. `pnpm check` exit 0 and "0 tests": confirmed by run 18 (the Lead's `p2-pnpm-check2.log` agrees). The install by Lead and implementer: confirmed by the `p2-install*` logs as described above. Not compared: any other claim.
+
+## Other observations
+- The source folder `../confidential-engine` has a top-level directory modification time of 2026-12-01 23:33:15, after the part 1 evidence. The `testnet/` files and `node_modules` in the source are still dated 2026-11-08, and no file outside `target/` and `node_modules/` is newer than 2026-12-01 18:00 at its top level except the folder itself. The Verifier cannot tell what entry was added or removed there at 23:33 (a directory time changes when an entry is added or removed, with no trace left). Not investigated further.
+- Docs copied byte-identical in part 1 still say `cd testnet && pnpm install --frozen-lockfile && pnpm run run` (`docs/confidential-engine/{DEMO,DEPLOY,README}.md`) and the recorded run files say `"script": "testnet/run.ts"`. By the contract they are not rewritten. Those commands do not work from the kit; the right command is in the `run.ts` header. A new run would record `packages/engine-testnet/run.ts`. Also, `pnpm install --frozen-lockfile` from the old docs would use a different lock than the source's; moot, as the path no longer exists.
+- Running the runner needs `target/debug/ce` (`cargo build -p sik-ce-client`); it does not exist in this tree today. Not built, as no run is in scope.
+- The kit's Wasm hash is `5748977e...` and not `29da8c9a...` (part 1). The runner's recorded run therefore does not describe the kit build; a new testnet run from the kit would be needed for that, and has not been done.
+
+## Not run, and why (part 2)
+- `pnpm install`: run by the Lead and implementer, not by the Verifier (no network, no installs).
+- Testnet run (`node run.ts`), friendbot, key generation: out of scope for this ticket; no network allowed.
+- A negative control for the type check (introduce an error, see it fail): not done, the Verifier does not edit files.
+- `pnpm install --frozen-lockfile` against the new lock (does the lock reproduce offline): not run.
+- Licence and advisories of `follow-redirects` 1.16.3, and any audit of the 45 installed packages: not run.
+- `tests.lock`: none (Tier B).
+- Review of the CSK-003 S2 files that are in the tree: not part of this ticket.
+
+## What a green result here does not establish
+- Only that the TypeScript compiles against the installed types and that the Rust checks and the engine's 45 host tests pass. `pnpm check` runs zero tests; no test exercises `run.ts`.
+- `run.ts` has not been run from its new location. That the paths resolve at run time (the `ce` binary, the Wasm, the output folder, the SDK import) is shown only by file existence for the Wasm and the output folder and by the type check for the SDK import; the `ce` binary does not exist yet.
+- Nothing here shows the runner still works against the live testnet, or that testnet protocol or SDK behaviour is unchanged since 2026-11-08.
+- The `follow-redirects` change means the installed tree is not exactly the one the recorded run used. Whether it matters was not examined.
+- Amounts hidden from the public; issuer-visible; not zero-knowledge. DEMO-ONLY, TESTNET-ONLY, unaudited. Nothing here speaks to the soundness of the engine's proofs (M12).
+- The secret scan is a pattern scan of five files, not proof that no secret is present. No mainnet key or transaction was involved.
+- Logs under `work/*/logs/` are git-ignored; only this file would be committed.

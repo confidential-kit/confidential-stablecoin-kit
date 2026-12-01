@@ -43,7 +43,7 @@ Each move keeps the tool's recorded evidence byte-identical. Provenance files ke
 | Source | Target | Status |
 |---|---|---|
 | `confidential-engine/crates/sik-ce-{crypto,contract,client,testvectors,bench}` | `crates/ce-*` (crate names `sik-ce-*` unchanged) | done (M4) |
-| `confidential-engine/testnet/` | `packages/engine-testnet` (`@sik/engine-testnet`) | planned |
+| `confidential-engine/testnet/` | `packages/engine-testnet` (`@sik/engine-testnet`) | done (M4; install resolved `follow-redirects` 1.16.3 where the source lock has 1.16.2, all other 63 packages equal) |
 | `confidential-engine/data/` | `fixtures/confidential-engine/` (testnet run byte-identical) | done (M4) |
 | `confidential-engine/vectors/`, `schemas/`, `tools/` | `vectors/confidential-engine/`, `schemas/confidential-engine/`, `reference/confidential-engine/` | done (M4) |
 | `confidential-engine/scripts/` | `scripts/confidential-engine/` | done (M4) |

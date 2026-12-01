@@ -1,0 +1,20 @@
+{
+  "name": "@sik/engine-testnet",
+  "private": true,
+  "version": "0.0.0",
+  "description": "DEMO-ONLY. Testnet runner for confidential-engine stage 1. Throwaway keys generated at runtime, never written. Amounts are encrypted from the public; visible to the issuer; not zero-knowledge.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "run": "node --network-family-autoselection-attempt-timeout=3000 run.ts",
+    "check": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2"
+  }
+}

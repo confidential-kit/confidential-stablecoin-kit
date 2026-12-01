@@ -42,13 +42,13 @@ Each move keeps the tool's recorded evidence byte-identical. Provenance files ke
 
 | Source | Target | Status |
 |---|---|---|
-| `confidential-engine/crates/sik-ce-{crypto,contract,client,testvectors,bench}` | `crates/ce-*` (crate names `sik-ce-*` unchanged) | planned |
+| `confidential-engine/crates/sik-ce-{crypto,contract,client,testvectors,bench}` | `crates/ce-*` (crate names `sik-ce-*` unchanged) | done (M4) |
 | `confidential-engine/testnet/` | `packages/engine-testnet` (`@sik/engine-testnet`) | planned |
-| `confidential-engine/data/` | `fixtures/confidential-engine/` (testnet run byte-identical) | planned |
-| `confidential-engine/vectors/`, `schemas/`, `tools/` | `vectors/confidential-engine/`, `schemas/confidential-engine/`, `reference/confidential-engine/` | planned |
-| `confidential-engine/scripts/` | `scripts/confidential-engine/` | planned |
-| `confidential-engine/adr/` | `docs/confidential-engine/adr/` | planned |
-| `confidential-engine/*.md` | `docs/confidential-engine/` | planned |
+| `confidential-engine/data/` | `fixtures/confidential-engine/` (testnet run byte-identical) | done (M4) |
+| `confidential-engine/vectors/`, `schemas/`, `tools/` | `vectors/confidential-engine/`, `schemas/confidential-engine/`, `reference/confidential-engine/` | done (M4) |
+| `confidential-engine/scripts/` | `scripts/confidential-engine/` | done (M4) |
+| `confidential-engine/adr/` | `docs/confidential-engine/adr/` | done (M4) |
+| `confidential-engine/*.md` | `docs/confidential-engine/` | done (M4) |
 | `confidential-engine/web/` | merged into `web/` in M14 | planned |
 
 ## confidential-viewer (M5)

@@ -1,0 +1,13 @@
+{
+  "file": "noncrypto-v1.json",
+  "generator": "tools/gen_noncrypto_vectors.py",
+  "generator_language": "python",
+  "python_version": "3.14.6",
+  "generated_on": "2026-11-08",
+  "source_of_constants": "BN254 p and r from EIP-196/EIP-197 parameters (same curve as CAP-74); p cross-checked against cap-0074.md on 2026-10-31",
+  "independent_of": [
+    "crates/sik-ce-crypto (Rust)"
+  ],
+  "contains_secrets": false,
+  "command": "tools/gen_noncrypto_vectors.py"
+}

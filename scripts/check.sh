@@ -23,6 +23,28 @@ else
   cargo run -q -p sik-zkd-cli -- pins check
 fi
 
+if [ -d crates/ce-crypto ]; then
+  echo "== confidential-engine: ticket ids, claims, vector regeneration, vector schema"
+  bash scripts/confidential-engine/check-todos.sh
+  bash scripts/confidential-engine/check-claims.sh
+  # The Python generator is independent of the Rust code; regenerating must not change the vectors.
+  # It also rewrites the provenance file (today's date); the recorded one is put back.
+  v=vectors/confidential-engine
+  tmp=$(mktemp -d)
+  cp "$v/noncrypto-v1.json" "$v/noncrypto-v1.provenance.json" "$tmp/"
+  python3 -I reference/confidential-engine/gen_noncrypto_vectors.py >/dev/null
+  cp "$tmp/noncrypto-v1.provenance.json" "$v/noncrypto-v1.provenance.json"
+  diff -q "$tmp/noncrypto-v1.json" "$v/noncrypto-v1.json"
+  rm -rf "$tmp"
+  python3 -I - <<'PY'
+import json, jsonschema
+s = json.load(open("schemas/confidential-engine/testvector.schema.json"))
+jsonschema.Draft202012Validator.check_schema(s)
+jsonschema.validate(json.load(open("vectors/confidential-engine/noncrypto-v1.json")), s)
+print("vector schema: ok")
+PY
+fi
+
 for ws in adapters/*/; do
   if [ -f "$ws/Cargo.toml" ]; then
     echo "== Rust adapter ($ws): cargo check only; full builds run in the weekly job"

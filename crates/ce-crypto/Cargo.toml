@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "sik-ce-crypto"
+description = "DEMO-ONLY. Traits and types for the confidential-engine cryptography. NO audited cryptography. Do not hold value (gate G-CRYPTO)."
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+keywords = ["DEMO-ONLY", "unaudited"]
+
+[package.metadata.sik]
+status = "DEMO-ONLY"
+gate = "G-CRYPTO"
+note = "Contains no curve arithmetic. Backends are traits; real implementations are tickets CE-015 onward."
+
+[features]
+default = []
+# Enables `TranscriptRecorder` (needs alloc) used by statement-coverage tests.
+std = []
+
+[dependencies]
+
+# Engine lint levels (the kit root [workspace.lints] has no clippy table; ../confidential-engine had
+# these at its workspace level), stated here so they are unchanged.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+# `todo!("CE-NNN")` is the project convention for unimplemented functions;
+# scripts/confidential-engine/check-todos.sh enforces that each one carries a ticket id.
+todo = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "allow"

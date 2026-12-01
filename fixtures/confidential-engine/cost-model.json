@@ -1,0 +1,79 @@
+{
+ "provenance": {
+  "kind": "estimate",
+  "script": "scripts/cost_model.py --json",
+  "inputs": "data/mainnet-cost-params-2026-10-31.json (mainnet cost parameters read 2026-10-31)",
+  "generated": "2026-11-08",
+  "note": "Modelled [I/E], not measured. Host-function costs only; Wasm guest instructions are not modelled."
+ },
+ "rows": [
+  {
+   "op": "confidential_transfer stage 1, auditor=off",
+   "cpu": 22609019.84375,
+   "proof_bytes_est": 1664,
+   "parts": {
+    "sigma MSM (batched)": 15799721.53125,
+    "transcript SHA-256": 214414.5,
+    "batch weights + challenge (Fr ops)": 144794.0,
+    "sender balance update (2 MSM of 5 pts)": 5619390.5625,
+    "receiver pending update (8 g1_add)": 64672.0,
+    "sender auth (ed25519)": 378565.75,
+    "issuer auth (ed25519, single key)": 378565.75,
+    "log chain SHA-256": 8895.75
+   }
+  },
+  {
+   "op": "confidential_transfer stage 1, auditor=on",
+   "cpu": 28237450.0,
+   "proof_bytes_est": 2304,
+   "parts": {
+    "sigma MSM (batched)": 21320482.6875,
+    "transcript SHA-256": 277531.5,
+    "batch weights + challenge (Fr ops)": 189346.0,
+    "sender balance update (2 MSM of 5 pts)": 5619390.5625,
+    "receiver pending update (8 g1_add)": 64672.0,
+    "sender auth (ed25519)": 378565.75,
+    "issuer auth (ed25519, single key)": 378565.75,
+    "log chain SHA-256": 8895.75
+   }
+  },
+  {
+   "op": "wrap (public credit, no EC ops; token transfer cost excluded)",
+   "cpu": 0.0,
+   "parts": {
+    "EC": 0.0
+   }
+  },
+  {
+   "op": "unwrap (1 g1_mul + 1 g1_add + auth x2)",
+   "cpu": 1920307.5,
+   "parts": {
+    "EC": 1920307.5
+   }
+  },
+  {
+   "op": "merge (public part g1_mul + 2 MSM of 5 pts + auth)",
+   "cpu": 7153048.3125,
+   "parts": {
+    "EC": 7153048.3125
+   }
+  },
+  {
+   "op": "register_key (Schnorr PoK: 1 MSM of 3 pts + SHA-256 + auth)",
+   "cpu": 2558832.4375,
+   "parts": {
+    "EC": 2558832.4375
+   }
+  },
+  {
+   "op": "stage 2 range proof MSM, 64-bit balance only (147 pts)",
+   "cpu": 48924288.46875,
+   "parts": {}
+  },
+  {
+   "op": "stage 2 range proof MSM, 4x16-bit limbs + 64-bit balance (128 bits aggregated) (277 pts)",
+   "cpu": 91141873.78125,
+   "parts": {}
+  }
+ ]
+}

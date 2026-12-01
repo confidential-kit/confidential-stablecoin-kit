@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "sik-ce-contract"
+description = "DEMO-ONLY. Issuer-attested confidential wrapper (stage 1): amounts encrypted from the public; visible to the issuer; not zero-knowledge. Unaudited. Testnet only. Do not hold value."
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+keywords = ["DEMO-ONLY", "unaudited"]
+
+[package.metadata.sik]
+status = "DEMO-ONLY"
+gates = ["G-CRYPTO", "G-ZK", "G-VALUE", "G-LEGAL"]
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sik-ce-crypto = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+sik-ce-client = { workspace = true }
+
+# Not `workspace = true`: soroban-sdk's `#[contractimpl]` expands to `#[allow(unsafe_code)]`,
+# which conflicts with the workspace-wide `forbid`. `deny` still rejects hand-written unsafe.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "allow"  # macro-generated items (contracttype/contractimpl) trigger false positives
+
+[lints.clippy]
+todo = "allow"
+unwrap_used = "warn"
+expect_used = "warn"

@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "sik-ce-client"
+description = "DEMO-ONLY. Off-chain client for the confidential-engine (stage 1): twisted ElGamal, issuer channel, BSGS limb decryption, sigma provers, issuer checks. Built on arkworks 0.5 (unreviewed per its own README) and RustCrypto sha2. Unaudited. Do not hold value."
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+keywords = ["DEMO-ONLY", "unaudited"]
+
+[package.metadata.sik]
+status = "DEMO-ONLY"
+gates = ["G-CRYPTO", "G-ZK"]
+note = "No hand-written curve or field arithmetic: group/field ops are arkworks, hashing is sha2. Amounts are encrypted from the public; visible to the issuer; not zero-knowledge."
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "ce"
+path = "src/bin/ce.rs"
+
+[dependencies]
+sik-ce-crypto = { workspace = true, features = ["std"] }
+ark-bn254 = { workspace = true }
+ark-ec = { workspace = true }
+ark-ff = { workspace = true }
+sha2 = { workspace = true }
+rand_core = { workspace = true }
+serde = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+hex = { workspace = true }
+zeroize = { workspace = true }
+
+# Engine lint levels (the kit root [workspace.lints] has no clippy table; ../confidential-engine had
+# these at its workspace level), stated here so they are unchanged.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+# `todo!("CE-NNN")` is the project convention for unimplemented functions;
+# scripts/confidential-engine/check-todos.sh enforces that each one carries a ticket id.
+todo = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "allow"

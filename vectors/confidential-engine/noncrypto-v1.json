@@ -1,0 +1,308 @@
+{
+  "format_version": 1,
+  "suite": "noncrypto-v1",
+  "description": "Limb layout, canonical scalar/point syntax, domain tag list. Not cryptographic.",
+  "vectors": [
+    {
+      "id": "limb_split/00",
+      "kind": "limb_split",
+      "input": {
+        "amount": "0"
+      },
+      "expected": {
+        "limbs": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "limb_split/01",
+      "kind": "limb_split",
+      "input": {
+        "amount": "1"
+      },
+      "expected": {
+        "limbs": [
+          1,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "limb_split/02",
+      "kind": "limb_split",
+      "input": {
+        "amount": "65535"
+      },
+      "expected": {
+        "limbs": [
+          65535,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "limb_split/03",
+      "kind": "limb_split",
+      "input": {
+        "amount": "65536"
+      },
+      "expected": {
+        "limbs": [
+          0,
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "limb_split/04",
+      "kind": "limb_split",
+      "input": {
+        "amount": "16045690984503111693"
+      },
+      "expected": {
+        "limbs": [
+          61453,
+          51966,
+          48879,
+          57005
+        ]
+      }
+    },
+    {
+      "id": "limb_split/05",
+      "kind": "limb_split",
+      "input": {
+        "amount": "18446744073709551615"
+      },
+      "expected": {
+        "limbs": [
+          65535,
+          65535,
+          65535,
+          65535
+        ]
+      }
+    },
+    {
+      "id": "limb_split/06",
+      "kind": "limb_split",
+      "input": {
+        "amount": "18446744073709551616"
+      },
+      "expected": {
+        "error": "AmountOutOfRange"
+      }
+    },
+    {
+      "id": "limb_split/07",
+      "kind": "limb_split",
+      "input": {
+        "amount": "-1"
+      },
+      "expected": {
+        "error": "AmountOutOfRange"
+      }
+    },
+    {
+      "id": "limb_split/08",
+      "kind": "limb_split",
+      "input": {
+        "amount": "170141183460469231731687303715884105727"
+      },
+      "expected": {
+        "error": "AmountOutOfRange"
+      }
+    },
+    {
+      "id": "scalar_canonical/zero",
+      "kind": "scalar_canonical",
+      "input": {
+        "hex": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": {
+        "accept": true
+      }
+    },
+    {
+      "id": "scalar_canonical/one",
+      "kind": "scalar_canonical",
+      "input": {
+        "hex": "0000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "expected": {
+        "accept": true
+      }
+    },
+    {
+      "id": "scalar_canonical/r_minus_1",
+      "kind": "scalar_canonical",
+      "input": {
+        "hex": "30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000"
+      },
+      "expected": {
+        "accept": true
+      }
+    },
+    {
+      "id": "scalar_canonical/r",
+      "kind": "scalar_canonical",
+      "input": {
+        "hex": "30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001"
+      },
+      "expected": {
+        "accept": false
+      }
+    },
+    {
+      "id": "scalar_canonical/r_plus_1",
+      "kind": "scalar_canonical",
+      "input": {
+        "hex": "30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000002"
+      },
+      "expected": {
+        "accept": false
+      }
+    },
+    {
+      "id": "scalar_canonical/p",
+      "kind": "scalar_canonical",
+      "input": {
+        "hex": "30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47"
+      },
+      "expected": {
+        "accept": false
+      }
+    },
+    {
+      "id": "scalar_canonical/max_u256",
+      "kind": "scalar_canonical",
+      "input": {
+        "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expected": {
+        "accept": false
+      }
+    },
+    {
+      "id": "point_syntax/infinity",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": {
+        "result": "ok"
+      }
+    },
+    {
+      "id": "point_syntax/generator",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "expected": {
+        "result": "ok"
+      }
+    },
+    {
+      "id": "point_syntax/flag_sign",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "80000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "expected": {
+        "result": "BadPointFlags"
+      }
+    },
+    {
+      "id": "point_syntax/flag_inf",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "40000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": {
+        "result": "BadPointFlags"
+      }
+    },
+    {
+      "id": "point_syntax/x_eq_p",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd470000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "expected": {
+        "result": "NonCanonicalFieldElement"
+      }
+    },
+    {
+      "id": "point_syntax/y_eq_p",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "000000000000000000000000000000000000000000000000000000000000000130644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47"
+      },
+      "expected": {
+        "result": "NonCanonicalFieldElement"
+      }
+    },
+    {
+      "id": "point_syntax/x_p_minus_1",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd460000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "expected": {
+        "result": "ok"
+      }
+    },
+    {
+      "id": "point_syntax/y_p_minus_1",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "000000000000000000000000000000000000000000000000000000000000000130644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd46"
+      },
+      "expected": {
+        "result": "ok"
+      }
+    },
+    {
+      "id": "point_syntax/x_max",
+      "kind": "point_syntax",
+      "input": {
+        "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": {
+        "result": "BadPointFlags"
+      }
+    },
+    {
+      "id": "domain_tags/all",
+      "kind": "domain_tag_list",
+      "input": {},
+      "expected": {
+        "tags": [
+          "SIK-CE/v1/gen/H",
+          "SIK-CE/v1/sigma/key-pok",
+          "SIK-CE/v1/sigma/transfer-validity",
+          "SIK-CE/v1/sigma/key-rotation",
+          "SIK-CE/v1/attest/context",
+          "SIK-CE/v1/log-chain",
+          "SIK-CE/v1/kdf/holder-key",
+          "SIK-CE/v1/disclosure/transfer",
+          "SIK-CE/v1/disclosure/balance",
+          "SIK-CE/v1/threshold/partial-decrypt-dleq",
+          "SIK-CE/v2/sigma/ct-commitment-equality",
+          "SIK-CE/v2/range/proof"
+        ]
+      }
+    }
+  ]
+}

@@ -9,6 +9,11 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/ce-crypto",
+    "crates/ce-contract",
+    "crates/ce-testvectors",
+    "crates/ce-client",
+    "crates/ce-bench",
     "crates/zkd-core",
     "crates/zkd-driver",
     "crates/zkd-verifiers",
@@ -25,12 +30,32 @@ rust-version = "1.97"
 repository = "https://github.com/confidential-kit/confidential-stablecoin-kit"
 
 [workspace.dependencies]
+# Shared by the engine and the harness. One entry per name, so the engine's `default-features = false`
+# on serde and sha2 cannot be kept here without removing std from the harness crates; versions are
+# the engine's exact requirements (`sha2` 0.10.9, `hex` 0.4.3), which the harness lockfile already meets.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
-hex = "0.4"
+sha2 = "0.10.9"
+hex = "0.4.3"
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }
+
+# confidential-engine (sik-ce-*), versions as in ../confidential-engine/Cargo.toml.
+# CE-003 (docs/confidential-engine/adr/ADR-CE-0001-sdk-version.md): soroban-sdk 29.0.1. SDK >= 26 has
+# `Bn254::g1_msm` and `Bn254Fr` ops; 29 is chosen because it matches the mainnet protocol (29) and
+# testnet (30) accepts it. It deviates from the CONVENTIONS pin (25.x).
+soroban-sdk = "=29.0.1"
+# CE-004 (docs/confidential-engine/adr/ADR-CE-0002-curve-library.md): arkworks 0.5, the same BN254
+# implementation the Soroban host (soroban-env-host 29) links. Unreviewed per its own README: DEMO-ONLY.
+ark-bn254 = { version = "=0.5.0", default-features = false, features = ["curve"] }
+ark-ec = { version = "=0.5.0", default-features = false }
+ark-ff = { version = "=0.5.0", default-features = false }
+rand_core = { version = "0.6.4", features = ["getrandom"] }
+rand_chacha = "0.3.1"
+zeroize = { version = "1.9.1", default-features = false }
+
+sik-ce-crypto = { path = "crates/ce-crypto" }
+sik-ce-client = { path = "crates/ce-client" }
 
 sik-zkd-core = { path = "crates/zkd-core" }
 sik-zkd-driver = { path = "crates/zkd-driver" }
@@ -47,6 +72,17 @@ missing_docs = "warn"
 [profile.dev.package."*"]
 opt-level = 2
 
+# confidential-engine: tests and the `ce` CLI run arkworks in debug builds; optimise the library
+# crates only so that BSGS tables and MSMs are fast without slowing down compilation of our own code.
+[profile.dev.package.ark-ff]
+opt-level = 3
+[profile.dev.package.ark-ec]
+opt-level = 3
+[profile.dev.package.ark-bn254]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+
 # Host binaries (ce CLI, zkd CLI, harness): unwind on panic, keep overflow checks.
 [profile.release]
 overflow-checks = true
@@ -61,3 +97,9 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# Soroban Wasm with debug assertions (the engine's `release-with-logs`):
+# stellar contract build --package sik-ce-contract --profile release-with-logs
+[profile.release-with-logs]
+inherits = "release-wasm"
+debug-assertions = true

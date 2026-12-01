@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "sik-ce-bench"
+description = "DEMO-ONLY. Spike harness: local-host Soroban budget measurements for BN254 host functions. Not a statement about mainnet costs."
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+keywords = ["DEMO-ONLY", "benchmark"]
+
+[package.metadata.sik]
+status = "DEMO-ONLY"
+note = "Host-only: never compiled to wasm. Uses the workspace soroban-sdk (29.0.1, CE-003)."
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+serde_json = { workspace = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+todo = "allow"

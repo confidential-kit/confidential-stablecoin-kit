@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/stellar-institutional-kit/confidential-engine/schemas/testvector.schema.json",
+  "title": "confidential-engine test vector file",
+  "description": "DEMO-ONLY. Format for cross-implementation vectors. Vectors must never contain secrets that protect real value; secret scalars in crypto vectors are throwaway values generated for the vector (G-SECRETS). A vector file is only evidence for G-CRYPTO if at least one implementation that produced or checked it shares no code and no crypto library with the Rust crates (field `provenance.independent_impl`).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "suite", "description", "vectors"],
+  "properties": {
+    "format_version": { "const": 1 },
+    "suite": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*-v[0-9]+$" },
+    "description": { "type": "string", "minLength": 1 },
+    "vectors": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/vector" }
+    }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^([0-9a-f]{2})*$" },
+    "decimal": { "type": "string", "pattern": "^-?[0-9]+$" },
+    "vector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "input", "expected"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_]+/[A-Za-z0-9_]+$" },
+        "kind": {
+          "enum": [
+            "limb_split",
+            "scalar_canonical",
+            "point_syntax",
+            "domain_tag_list",
+            "twisted_encrypt",
+            "elgamal_encrypt",
+            "transfer_validity_verify",
+            "key_pok_verify",
+            "partial_decrypt_dleq_verify",
+            "disclosure_verify",
+            "transcript_challenge",
+            "context_hash"
+          ],
+          "description": "The first four kinds are non-cryptographic and implemented. All others are reserved for CE-027 and later and have no vectors yet."
+        },
+        "input": { "type": "object" },
+        "expected": { "type": "object" },
+        "negative": {
+          "type": "boolean",
+          "description": "True if the vector is a must-reject case (mutation of a valid vector)."
+        },
+        "mutation_of": {
+          "type": "string",
+          "description": "Id of the valid vector this negative case was derived from."
+        }
+      }
+    }
+  }
+}

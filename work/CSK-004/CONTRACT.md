@@ -29,8 +29,16 @@ Copy confidential-engine into this kit unchanged in behaviour, at the paths in `
 - [ ] The engine's G-ZK sentence and DEMO-ONLY metadata byte-identical.
 - [ ] `MIGRATION.md` engine rows updated (rows not done stay `planned`).
 
+## Acceptance criteria, part 2 (user approved `pnpm install` on 2026-12-01)
+- [ ] `packages/engine-testnet` (`@sik/engine-testnet`) holds the source `testnet/` files (`run.ts`, `package.json`, `tsconfig.json`), same dependency versions (`@stellar/stellar-sdk` 17.4.0, TypeScript 7.0.2, `@types/node` 24.19.2). Only path strings change in `run.ts`: repo root is two levels up, the Wasm path is `target/wasm32v1-none/release-wasm/sik_ce_contract.wasm`, recorded runs go to `fixtures/confidential-engine/testnet-run/`, and the provenance `script` string names the new path. No logic change.
+- [ ] Root `pnpm-lock.yaml` created by one `pnpm install` at the repo root (network allowed for this command only). Resolved versions of the engine's dependencies equal the source `testnet/pnpm-lock.yaml`; list any that differ.
+- [ ] Root `tsconfig.json` covers `packages/engine-testnet/*.ts`; `pnpm check` (typecheck plus tests) exits 0 with no test files being an acceptable pass (state which).
+- [ ] `scripts/check.sh` still exits 0. `node_modules/` stays ignored.
+- [ ] `MIGRATION.md` `testnet/` row set to `done (M4)`.
+- [ ] No testnet run, no key generation, no network call other than the install.
+
 ## Files in scope
-`crates/ce-*/**`, `fixtures|vectors|schemas|reference|scripts|docs/confidential-engine/**` (new), `Cargo.toml`, `Cargo.lock`, `scripts/check.sh`, `MIGRATION.md`, `.gitkeep` removals in folders that now hold files.
+`packages/engine-testnet/**`, `pnpm-lock.yaml`, `tsconfig.json`, `package.json` (only if `pnpm check` needs it), `MIGRATION.md`, and for part 1: `crates/ce-*/**`, `fixtures|vectors|schemas|reference|scripts|docs/confidential-engine/**` (new), `Cargo.toml`, `Cargo.lock`, `scripts/check.sh`, `MIGRATION.md`, `.gitkeep` removals in folders that now hold files.
 
 ## Spec changes first
 None. No behaviour changes.

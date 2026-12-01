@@ -2,6 +2,8 @@
 
 Status 2026-10-31. Tags: [P] primary source read or measured by the scaffold author on 2026-10-31, [S] secondary, [I] inference, [E] estimate, [U] unverified. Ticket ids are in `TASKS.md`. "MUST/SHOULD" per RFC 2119.
 
+Amended 2026-12-01 by CSK-003 step S1 (sections 1, 2.2, 2.3, 2.4, 3.1, 3.3, 3.4, 4, 5a, 8, 9, 10). In text added then, [P] means read by the Lead on 2026-12-01 with `gh api` (recorded in `work/CSK-003/UPSTREAM-FACTS.md`) unless another date is given, and "upstream reports" marks a result upstream published that we have not reproduced.
+
 ## 1. Purpose, claims, non-claims
 
 **Purpose.** Produce reproducible evidence about third-party **ZK-flavour UltraHonk verifiers for Soroban**, tested against OpenZeppelin's six confidential-token circuits (`stellar-contracts` tag `v0.8.0`). The evidence is a Markdown report and a JSON result matrix meant for the reviewers who decide whether a verifier is merged (Nethermind, for `rs-soroban-ultrahonk`) and adopted (OpenZeppelin, for `stellar-confidential`'s verifier dependency).
@@ -14,8 +16,9 @@ Status 2026-10-31. Tags: [P] primary source read or measured by the scaffold aut
 3. Gate **G-ZK stays closed** until a ZK verifier is merged upstream, released, adopted by the token in use, and independently audited (`docs/GATES.md`). Nothing here opens it.
 4. **Adoption needs Nethermind and OZ.** OZ's mechanism is "depend on Nethermind's published crate" [P: OZ issue #823, PR #943]; a harness result cannot change that. The harness exists to make their review cheaper and to show what has not been checked.
 5. Budget numbers come from the Soroban test host on the machine that ran them, not from a network.
+6. **Byte mutations cannot build a forgery.** Byte mutations, truncation, public-input tampering and seeded bit flips cannot construct an algebraically consistent forgery, so a clean negative suite is not evidence of soundness. The 2026-11-08 result ("0 of 2,220 exercised negative cells accepted") was measured on `nethermind_pr38` at `de1dfa75`, which was later shown forgeable [P: PR #38 comment by indextree, 2026-11-17]. Reports carry this item in their "What this run cannot catch" section; `EVIDENCE_NOTICE` is unchanged.
 
-**Out of scope:** writing or porting a verifier; exploit, forgery, key-recovery or CR-03 analysis code (negative tests are verification-rejection tests only); recursive proofs; Poseidon2 or Starknet transcripts; flavours other than `UltraKeccak` and `UltraKeccakZK`; bb versions other than 0.87.0 in the main matrix (ticket ZKD-031 covers a second matrix); mainnet anything; contacting anyone (G-OUTREACH: text goes in `drafts/` and the user sends it).
+**Out of scope:** writing or porting a verifier; exploit, forgery, key-recovery or CR-03 analysis code (negative tests are verification-rejection tests only); recursive proofs; Poseidon2 or Starknet transcripts; flavours other than `UltraKeccak` and `UltraKeccakZK`; bb versions other than 0.87.0 in the main matrix (ticket ZKD-031 covers a second matrix); mainnet anything; contacting anyone (G-OUTREACH: text goes in `drafts/` and the user sends it). **One exception (C18):** published third-party forgery artefacts (section 2.4) are replayed byte for byte as regression cases (section 5a), with the user's approval (given 2026-12-01 for CSK-003). We never generate, modify, extend or submit them to any network, and we never run upstream's forging code or scripts.
 
 ## 2. Pinned inputs
 
@@ -41,16 +44,40 @@ Source of the numbers: header words of the committed `vks/<name>.vk.bin` (four b
 | `oz` (default) | 1.0.0-beta.11 | 0.87.0 | what OZ CI uses (`noir.yml` at v0.8.0) |
 | `nethermind` | 1.0.0-beta.9 | 0.87.0 | what Nethermind's verifier and Perch document |
 
+Both profiles run stock bb 0.87.0; they are the **stock profiles**, and the value of `--prover-profile` and of the matrix header `prover_profile` (section 3.4) is one of these two ids. Stock bb 0.87.0 is itself in the affected range [P: zkVerify PR #441, merged 2026-11-02: "Every Barretenberg release before v5.0.0 ... is affected"], and upstream reports that stock `bb verify` accepts the published PR #38 forgery (section 2.4) [upstream `FORGERY.md` section 6]. The patched-prover profile (bb `0.87.0-libra-boundary`, which writes the fixed pin's ZK proof format) is deferred to milestone M3b.
+
 Release assets are pinned by SHA-256 and verified **before** unpacking. **Measured 2026-10-31** [P]: all six OZ circuits compile under **both** nargo profiles (the manifests say `compiler_version = "=1.0.0"`) and `bb write_vk -s ultra_honk --oracle_hash keccak` yields a 1,760-byte key **byte-identical to OZ's committed `vks/*.vk.bin`** for all six, under both profiles. Without `--oracle_hash keccak` bb 0.87.0 writes 1,764 bytes (a 4-byte user-public-input count at offset 32) which OZ's script strips. `bb write_vk` has no `--zk` flag at 0.87.0; the same key verifies both flavours (checked for `register`: `bb verify` accepted a non-ZK proof without `--zk` and a ZK proof with `--zk`, and rejected each under the other setting). ZKD-004 turns this manual run into a regression test.
 
 ### 2.3 Verifiers (`pins/verifiers.json`)
 | id | repo @ commit | licence (as read) | `soroban-sdk` | flavours | role |
 |---|---|---|---|---|---|
 | `nethermind_main` | `NethermindEth/rs-soroban-ultrahonk` @ `9aae9581eab7bc4c69209c0322e54e119ed3180e` (main, 2026-10-12; = crate 0.1.0 tag) | MIT OR Apache-2.0 | 28 | non-ZK | control |
-| `nethermind_pr38` | `indextree/rs-soroban-ultrahonk` @ `de1dfa75cd6f86409eabb633ea741d0795e7b487` (head of PR #38, 2026-07-11) | MIT | 26 | both (by proof length, or `verify_with_flavor`) | ZK port under review |
+| `nethermind_pr38` | `indextree/rs-soroban-ultrahonk` @ `5c0329ce09da3ff72efc86c5b3b6599d7ae4745a` (branch `feat/zk`, head of PR #38 when it was closed; contains fix `d9de33cfa8aa204e809491044c22814d20683a3a`) | MIT (as GitHub reports; `LICENSE-MIT` and `LICENSE-APACHE` both present, 2026-12-01) | 28 | both (flavour inferred from proof length; `verify_with_flavor` at this head [U]) | ZK port, PR closed upstream 2026-12-01; frozen branch |
+| `nethermind_pr38_vulnerable` | `indextree/rs-soroban-ultrahonk` @ `de1dfa75cd6f86409eabb633ea741d0795e7b487` (head of PR #38 on 2026-07-11; still resolvable 2026-12-01) | MIT (as read 2026-10-31) | 26 | both (by proof length, or `verify_with_flavor`) | known-vulnerable control; regression family only |
 | `perch_zk` | `stellar-registry/perch` @ `2258433aa340428d65676cd269c8e4240674deb1` (main; `zk.rs` last changed 2026-10-09 in `9405bad`) | Apache-2.0 (vendored crate MIT) | 27 | both (separate `UltraHonkVerifier` / `UltraHonkZkVerifier`) | ZK delta, unaudited |
 
+Notes on the two PR #38 rows [P]:
+- **`nethermind_pr38` is a frozen branch.** PR #38 was closed unmerged on 2026-12-01; upstream is moving the verifier to Barretenberg 6.1.0 and Noir 1.0.0. The fix commit `d9de33cf…` (2026-11-17, "fix(zk): enforce the Libra boundary opening A(1) = 0") is an ancestor of the pin (GitHub compare API: `ahead`, `behind_by` = 0). The soroban-sdk version at the pin is 28.0.0 (workspace `Cargo.toml`), so the re-pin also moves its adapter from SDK 26 to 28. Upstream reports that the fix changes the ZK proof format: the fixed verifier rejects stock bb 0.87.0 ZK proofs.
+- **Under this milestone (M3) the fixed pin is not exercised with honest ZK proofs.** Producing them needs the patched prover, which is deferred to milestone M3b. So the fixed pin's acceptance of fixed-format ZK proofs is untested by us. Its ZK cells under the stock profiles are expected `reject` (section 3.3) and say nothing about the fix.
+- **`nethermind_pr38_vulnerable` is `de1dfa75`**, the commit the 2026-11-08 run measured. It is not the `feat/zk-fragile` head (`2b6a8eb9fb4b1ac2f90927b355f55263d2f5f334`, 35 commits ahead of `de1dfa75`). It runs in the regression family (section 5a) and is left out of the full-matrix plan unless named in `--verifiers`.
+- These rows land in the spec first (CSK-003 S1). `pins/zk-diff-harness/verifiers.json`, the adapters and `VerifierId` take them in CSK-003 S3, S5 and S6; until then the pins file still holds the 2026-10-31 values, and `zkd pins check` checks the pins file, not this table.
+
 Candidates not in the matrix, with reasons: `boundless_bb4` (bb 4.2.1, different VK size), `zicket_ultrazk` (app-embedded), `ghxst_verifier` (no licence, hard-coded logN=15). A pin MUST be a full 40-hex SHA. Verifiers MUST NOT be vendored (G-LICENCE); they are consumed as git dependencies of the adapters.
+
+### 2.4 Published-forgery pins (`pins/zk-diff-harness/forgeries.json`)
+Third-party forgery artefacts replayed byte for byte as regression cases (section 5a, C18). Only repo, rev, paths and SHA-256 are committed. The bytes are fetched on demand into `.cache/zk-diff-harness/forgeries/`, used only after every file's SHA-256 matches (I7), and never committed or republished.
+
+| id | source repo @ rev | file path | SHA-256 | demonstrated against | `publish_verdicts_for` |
+|---|---|---|---|---|---|
+| `pr38_libra_forged` | `indextree/rs-soroban-ultrahonk` @ `5c0329ce09da3ff72efc86c5b3b6599d7ae4745a` | `forgery/forged/proof` | `23663f19d37c1249eaa88f47d68eba47a4b63d63023dcc01108aa85295e396c5` | PROVISIONAL (CSK-003, before S7) | `nethermind_pr38_vulnerable`, `nethermind_pr38` |
+| `pr38_libra_forged` | `indextree/rs-soroban-ultrahonk` @ `5c0329ce09da3ff72efc86c5b3b6599d7ae4745a` | `forgery/forged/public_inputs` | `9267d3dbed802941483f1afa2a6bc68de5f653128aca9bf1461c5d0a3ad36ed2` | PROVISIONAL (CSK-003, before S7) | `nethermind_pr38_vulnerable`, `nethermind_pr38` |
+| `pr38_libra_forged` | `indextree/rs-soroban-ultrahonk` @ `5c0329ce09da3ff72efc86c5b3b6599d7ae4745a` | `forgery/forged/vk` | `d3acde72ad737231493bb6c2d6aab351184a9a16f8d88c799b02edf4b1927fc1` | PROVISIONAL (CSK-003, before S7) | `nethermind_pr38_vulnerable`, `nethermind_pr38` |
+
+Facts behind the rows [P]:
+- Sizes: `proof` 16,224 B, `public_inputs` 32 B, `vk` 1,760 B. Git blobs at the rev: `837fb14dbbc798c8794a20bb1443b5d049b0a249`, `b68c955e77b24202666880f3d0066ec7b9dce152`, `cecd0a8cbf8e8479aef0287d84fa922d7aefbbcc`. The files came in with commit `f52bb4eb3dddca3ce5fce3257ea4a30b85f8a879` (forgery fixtures). Licence: the fork's (MIT as GitHub reports; `LICENSE-MIT` and `LICENSE-APACHE` both present).
+- The artefact is a forged proof of `x = y = 2` against `assert(x != y)`, upstream's own test circuit, not one of OZ's. Upstream describes `forgery/forged/` as "the forged proof in the STOCK format: accepted by the pre-fix verifier, rejected by the fixed verifier".
+- **Demonstrated against:** upstream says "the pre-fix verifier" and published an on-chain `Ok` on the pre-fix verifier. S0 did not record which commit that was, so the column stays PROVISIONAL until it is read before S7. D5 holds either way: the vulnerable control is `de1dfa75`, and if `de1dfa75` does not accept the artefact the run stops and the user is told.
+- Never fetched and never run (C18): `forgery/forge.sh`, `forgery/bb-libra-forgery.patch`, `forgery/forged_v2/` and `forgery/bb.zip`.
 
 ## 3. Data shapes
 
@@ -58,6 +85,7 @@ Candidates not in the matrix, with reasons: `boundless_bb4` (bb 4.2.1, different
 - **VK**: 1,760 bytes: 32-byte header (four big-endian u64) + 27 G1 points of 64 bytes (`x||y`, big-endian) [P: OZ `vks/README.md`; reproduced above].
 - **Proof**: non-ZK `UltraKeccak` 456 words x 32 = **14,592 bytes**; ZK `UltraKeccakZK` 507 words x 32 = **16,224 bytes** [P: sizes of files written by `bb prove` for `register`, 2026-10-31; matches the verifiers' constants]. The proof file contains the 16 pairing-point words and excludes the caller's public inputs.
 - **Public inputs**: concatenated big-endian 32-byte field elements, caller inputs only (`register`: 192 bytes = 6 words) [P: file written by `bb prove`].
+- **Fixed pin's ZK format (`nethermind_pr38` @ `5c0329ce`)**: the length is **unchanged**, 507 words = 16,224 bytes; the VK stays 1,760 bytes [P 2026-12-01: every committed proof at that rev is 16,224 B and every VK 1,760 B; upstream: "the proof stays 507 words" after the fix]. The content differs: upstream reports that the fixed verifier rejects stock bb 0.87.0 ZK proofs. So length does not tell the stock and fixed ZK formats apart, and every result names its prover profile (section 3.4). [I] No new proof-length constant is needed; this is checked when the adapter is re-pinned, not assumed. We have not measured a fixed-format proof ourselves: making one needs the patched prover, deferred to milestone M3b.
 
 ### 3.2 Adapter protocol `zkd-adapter/1`
 One JSON object per line on stdin, one on stdout; types in `crates/zkd-core/src/adapter.rs`. Requests: `{"op":"info"}` and `{"op":"verify","vk_hex":..,"proof_hex":..,"public_inputs_hex":..,"require_flavour":null|"ultra_keccak"|"ultra_keccak_zk"}`. Responses: `info` (protocol, verifier id, `verifier_rev`, `soroban_sdk_major`, flavours) and `verify` (`verdict` in `accept|reject|unsupported`, `reject_kind`, `detail` verbatim, `cpu_instructions`, `memory_bytes`). Hex is lowercase without `0x`.
@@ -68,12 +96,53 @@ One JSON object per line on stdin, one on stdout; types in `crates/zkd-core/src/
 
 ### 3.3 Verdicts and expectations
 `Verdict` = `accept | reject | crash | unsupported`. A **violation** is a cell whose verdict differs from its `expected` (`accept`, `reject`, or `none`). A `crash` on a case that expects `reject` IS a violation: a verifier should reject malformed input, not trap. Expectations:
-- Valid proof of flavour F on verifier V: `accept` iff F is in V's claimed flavours, else `reject` (`expected_for_valid_proof`). The control (`nethermind_main`) MUST reject every ZK proof.
+- Valid proof of flavour F on verifier V under prover profile P: `expected_for_valid_proof(V, F, P)` from the table below. This replaces the earlier rule "`accept` iff F is in V's claimed flavours": the fixed `nethermind_pr38` claims both flavours but rejects stock ZK proofs. The control (`nethermind_main`) MUST reject every ZK proof.
 - Every negative case: `reject`.
 - Cases for flavours a verifier does not claim and that are not tied to a claim: `none`.
 
+**Expectation table** `expected_for_valid_proof(verifier, flavour, prover_profile)`. It is total over the verifier ids and stock profiles of section 2, and a test compares it with the code (C9).
+
+| verifier | flavour | prover_profile | expected | label |
+|---|---|---|---|---|
+| `nethermind_main` | `ultra_keccak` | `oz` | `accept` | claimed flavour |
+| `nethermind_main` | `ultra_keccak` | `nethermind` | `accept` | claimed flavour |
+| `nethermind_main` | `ultra_keccak_zk` | `oz` | `reject` | control: non-ZK only |
+| `nethermind_main` | `ultra_keccak_zk` | `nethermind` | `reject` | control: non-ZK only |
+| `nethermind_pr38` | `ultra_keccak` | `oz` | `accept` | claimed flavour |
+| `nethermind_pr38` | `ultra_keccak` | `nethermind` | `accept` | claimed flavour |
+| `nethermind_pr38` | `ultra_keccak_zk` | `oz` | `reject` | format change, upstream fix (not a regression) |
+| `nethermind_pr38` | `ultra_keccak_zk` | `nethermind` | `reject` | format change, upstream fix (not a regression) |
+| `nethermind_pr38_vulnerable` | `ultra_keccak` | `oz` | `accept` | claimed flavour |
+| `nethermind_pr38_vulnerable` | `ultra_keccak` | `nethermind` | `accept` | claimed flavour |
+| `nethermind_pr38_vulnerable` | `ultra_keccak_zk` | `oz` | `accept` | claimed flavour |
+| `nethermind_pr38_vulnerable` | `ultra_keccak_zk` | `nethermind` | `accept` | claimed flavour |
+| `perch_zk` | `ultra_keccak` | `oz` | `accept` | claimed flavour |
+| `perch_zk` | `ultra_keccak` | `nethermind` | `accept` | claimed flavour |
+| `perch_zk` | `ultra_keccak_zk` | `oz` | `accept` | claimed flavour |
+| `perch_zk` | `ultra_keccak_zk` | `nethermind` | `accept` | claimed flavour |
+
+Basis of the rows: `nethermind_main`, `perch_zk` and `de1dfa75` (now `nethermind_pr38_vulnerable`) under `oz` match the 2026-11-08 run [P: `reports/zk-diff-harness/latest/report.md`]. The `nethermind` rows follow because both stock profiles use the same bb 0.87.0 and byte-identical VKs (section 2.2) [I]. The fixed `nethermind_pr38` ZK rows follow upstream's report that the fixed verifier rejects stock-format ZK proofs; its non-ZK rows are the approved contract's proposal [I], first measured in CSK-003 S11. If a run disagrees with a row, that is a violation to report, not a reason to edit the row. The patched-prover profile and its rows are deferred to milestone M3b.
+
+**Uninformative negative cells.** A negative cell is *uninformative* when its base proof is not accepted by that verifier, that is, when `expected_for_valid_proof(verifier, base flavour, prover_profile)` is `reject`. The report marks such cells "base proof not accepted: uninformative" and does not count them toward "invalid inputs rejected". The flag changes labels and counts only; the violation rule above still applies to every cell. Under the stock profiles this covers the fixed `nethermind_pr38` with ZK base proofs and, by the same rule, `nethermind_main` with ZK base proofs. The Perch-with-patched-proofs case is deferred to milestone M3b with the patched-prover profile.
+
+**Regression expectations** (section 5a, C7, C18):
+
+| verifier | artefact | expected | a different verdict means |
+|---|---|---|---|
+| `nethermind_pr38_vulnerable` | `pr38_libra_forged` | `accept` | violation: the regression test is not real; stop and tell the user (D5) |
+| `nethermind_pr38` | `pr38_libra_forged` | `reject` | an `accept` stops the run with exit 4 (C18); a `crash` or `unsupported` is a violation |
+
+**Stop rule (C18).** An `accept` of a regression artefact by any verifier other than `nethermind_pr38_vulnerable` stops the run with exit `4` (section 8), in `zkd run` and in `zkd forgery replay --private`. `--allow-violations` does not apply to it. The Lead tells the user; nothing is committed or published until the user decides.
+
 ### 3.4 Result matrix
 `schemas/result-matrix.schema.json` (JSON Schema 2020-12) defines `zkd-result-matrix/2` (2026-11-08: `/2` adds three cell fields, `required_flavour`, `input_sha256` = SHA-256 of `vk || proof || public_inputs` as presented, and `oracle_verdict` = the native `bb verify` verdict for the same bytes, `accept` or `reject`, null if not run): header (`notice`, `gate_status`, `toolchain`, `circuits_rev`, `generated_on`), `verifiers[]` (repo, rev, licence, audit status), `cells[]` (verifier, circuit, proof_flavour, case = `"positive"` or `{"negative": "<mutation>"}`, expected, verdict, reject_kind, detail, cpu_instructions, memory_bytes) and `witness_hiding[]`. The report generator MUST refuse a matrix whose `notice` or `gate_status` differs from the constants in `sik_zkd_core`. `cargo test -p sik-zkd-report` keeps the schema's `required` lists in sync with the Rust types; ZKD-026 adds full validation.
+
+**`zkd-result-matrix/3`** (CSK-003) adds to `/2`:
+- header `prover_profile`: `oz` or `nethermind` (section 2.2). C15: the proof format is named in every result;
+- `regressions[]`: one row per published verifier per artefact (section 5a) with `verifier`, `artefact_id`, `artefact_sha256` (SHA-256 of `vk || proof || public_inputs` as presented, the same definition as the cell field `input_sha256`), `source_rev`, `expected`, `verdict`, `reject_kind`, `detail`, `cpu_instructions`, `memory_bytes`. Rows carry no `oracle_verdict` (section 4);
+- the verifier enum gains `nethermind_pr38_vulnerable`.
+
+`zkd report` MUST still render a `/2` file (the 2026-11-08 run) as before. A `/2` file has no `prover_profile` and no `regressions[]`; the report says so rather than inventing values.
 
 ## 4. Differential comparison
 For each circuit, flavour and witness: obtain the native reference verdict (`bb verify`, flags `-s ultra_honk --oracle_hash keccak [--zk] -k -p -i`, confirmed against `bb verify --help` 2026-10-31 [P]) and each verifier's verdict. Report:
@@ -81,6 +150,8 @@ For each circuit, flavour and witness: obtain the native reference verdict (`bb 
 2. **Public-input handling**: wrong count, wrong order (a permutation of same-typed inputs is a well-formed vector that states a different statement [P: OZ `sdk/proving.md`]), non-canonical elements, misaligned length. Compare the *reject class* (`invalid_input` vs `sumcheck_failed` vs `shplonk_failed`) across verifiers; differing classes are informational, differing verdicts are findings.
 3. **VK equality across flavours**: the bytes used for ZK verification MUST equal the committed OZ key, and one key MUST verify both flavours on every verifier that claims both. This tests OZ's statement that the ZK switch "changes the proving recipe and the verifier dependency, not the circuits or the verification keys" [P: OZ README], which holds only for ZK at bb 0.87.0 [P: nethermind_zk_stance.md section 5.5].
 4. **Resources**: CPU and memory for each positive case, summarised against 400,000,000 instructions and 41,943,040 bytes [P: `stellar network settings` 2026-10-29, via `zk_verifier_deep_dive.md`; validator-configurable, re-read before use].
+
+**The oracle is per prover profile** (CSK-003). The native reference is the bb of the run's prover profile; under the stock profiles that is stock bb 0.87.0. Agreement with stock bb is **not** a pass criterion for ZK proofs on fixed pins: stock bb 0.87.0 is itself in the affected range [P: zkVerify PR #441], and upstream reports that it accepts the published forgery. A disagreement between the fixed `nethermind_pr38` and stock bb on a ZK proof is expected (section 3.3) and is not a correctness finding. Agreement with the oracle is a consistency check, never ground truth. The oracle is not run on regression artefacts (section 5a).
 
 ## 5. Negative tests (verification-rejection only)
 Implemented as deterministic byte mutations (`crates/zkd-harness/src/negative.rs`); every case MUST be rejected cleanly by every verifier that claims the flavour, and by the control.
@@ -99,6 +170,15 @@ Implemented as deterministic byte mutations (`crates/zkd-harness/src/negative.rs
 
 Rules: no mutation may be derived from knowledge of a secret witness; no module may attempt to forge a proof, recover a key or exploit CR-03; findings that look like soundness bugs go to the user first.
 
+## 5a. Regression family and publication rule (C7, C18)
+The regression family replays each published artefact of section 2.4 byte for byte. It complements section 5: byte mutations cannot build an algebraically consistent forgery (non-claim 6); a published one can be replayed.
+- **Inputs.** The pinned `vk`, `proof` and `public_inputs` files, unchanged, with `require_flavour` = null. Before any verifier sees them, every file's SHA-256 MUST match `pins/zk-diff-harness/forgeries.json` (I7); on a missing file or a mismatch `zkd run` and `zkd forgery replay` exit `1` without running any verifier.
+- **Public verdicts.** `zkd run` adds one `regressions[]` row (section 3.4) for each verifier in the artefact's `publish_verdicts_for` (`nethermind_pr38_vulnerable`, `nethermind_pr38`), with the expectations of section 3.3. Upstream has already published how both PR #38 commits treat this artefact.
+- **Everything else is private-first.** A verifier not in `publish_verdicts_for` never appears in `matrix.json`, `report.md`, `report.json` or `run.json` for a regression artefact, not even as a "withheld" count. Its verdict is obtained only with `zkd forgery replay --private --verifiers <ids>`, which writes only under `.cache/zk-diff-harness/private/` (I8; gitignored) and exits `0` if every named verifier rejects, `4` on any accept.
+- **On an unexpected accept** (section 3.3 stop rule): stop and tell the user (C18, G-OUTREACH). A private draft for that verifier's maintainers may be written only under `.cache/zk-diff-harness/private/`. Nothing about it goes into any tracked file.
+- **Never submitted.** No regression artefact is sent to testnet or any other network. Upstream already published the testnet acceptance; we do not repeat it.
+- **Limits.** One artefact is not a class: a reject shows how a verifier treats these exact bytes, not that it lacks the flaw. The fixed pin most likely rejects the artefact on format alone, so its `reject` is a format result, not evidence that the A(1) = 0 check works.
+
 ## 6. Proof generation
 For each circuit, with the pinned toolchain: `nargo execute --package circuit_<name> <witness>` then `bb prove -s ultra_honk --oracle_hash keccak [--zk] -b target/circuit_<name>.json -w target/<witness>.gz -o <dir>` (Keccak is mandatory: a Poseidon2-transcript proof "verifies locally then fails on-chain" [P: OZ `sdk/proving.md`]; `--zk` iff the flavour is ZK). Builders: `sik_zkd_driver::commands`, unit-tested without binaries.
 Witness sources are an open question: **register** is solvable from OZ's published fixtures [P: with `sk=0xdead`, `addr_f=0xbeef`, `Y` from `scalar_mul.json`, `PVK` from `pvk_from_vk.json`, any `acct_f`, `nargo execute` solved the witness and bb produced and verified proofs, 2026-10-31]; the other five need real balances/commitments/ciphertexts and are spike ZKD-005. Witnesses MUST be synthetic throwaway values: never real keys, never mainnet data (G-SECRETS).
@@ -107,15 +187,38 @@ Witness sources are an open question: **register** is solvable from OZ's publish
 For each circuit and flavour, prove the **same witness** N >= 5 times (default 5). Non-ZK: all N proofs byte-identical (`distinct == 1`, `mean_word_difference == 0`). ZK: all N proofs pairwise different (`distinct == N`, `mean_word_difference > 0`). **Measured 2026-10-31 for `register`** [P]: two non-ZK proofs identical (0 of 456 words differ); two ZK proofs differ in 281 of 507 words. Output rows go to `witness_hiding[]` and the report prints `WITNESS_HIDING_DISCLAIMER`. The statistic MUST NOT be described as evidence of zero-knowledge anywhere (code, docs, report, drafts).
 
 ## 8. Error and exit codes (`zkd`)
-`0` success; `1` error or check failed (including any `pins check` problem, any VK mismatch, any toolchain mismatch); `2` usage (clap); `3` not implemented (ticket named on stderr). `zkd run` exits `1` if the matrix contains violations unless `--allow-violations` (ZKD-012); the report is written either way.
+`0` success; `1` error or check failed (including any `pins check` problem, any VK mismatch, any toolchain mismatch); `2` usage (clap); `3` not implemented (ticket named on stderr); `4` (CSK-003) a forgery or regression artefact was accepted by a verifier not expected to accept it: the run stops and the user is told (C18; section 3.3 stop rule; `--allow-violations` does not apply). `zkd run` exits `1` if the matrix contains violations unless `--allow-violations` (ZKD-012); the report is written either way. Exit `4` is different: the run stops where the accept happened, and section 3.3's stop rule applies to whatever was already written. The same codes as a table:
+
+| code | meaning |
+|---|---|
+| `0` | success |
+| `1` | error or check failed, or violations without `--allow-violations` |
+| `2` | usage (clap) |
+| `3` | not implemented (ticket named on stderr) |
+| `4` | a regression artefact was accepted by a verifier other than `nethermind_pr38_vulnerable`; stop and tell the user (C18) |
 
 ## 9. CLI
 `zkd banner` | `zkd pins list` (TSV: id, repo, rev, crate_path) | `zkd pins check [--root DIR]` | `zkd circuits list` | `zkd circuits check CHECKOUT` | `zkd toolchain` (needs `NARGO`/`BB`) | `zkd report --input matrix.json --out-dir DIR` | `zkd run [--circuits ..] [--verifiers ..] [--repeats N] [--allow-violations]` (stub, ZKD-020). Every invocation prints the evidence notice and G-ZK status to stderr first.
+
+Added by CSK-003:
+- `zkd run --prover-profile <oz|nethermind>` names the stock profile (section 2.2); the value is written to the matrix header `prover_profile`. The patched-prover profile is deferred to milestone M3b.
+- `zkd forgery fetch` fetches the artefacts of section 2.4 into `.cache/zk-diff-harness/forgeries/` and checks every SHA-256 before use (I7); `scripts/zk-diff-harness/fetch-forgery.sh` does the same and exits `1` on a mismatch.
+- `zkd forgery replay --private --verifiers <ids>` (section 5a): writes only under `.cache/zk-diff-harness/private/`; exits `0` if every verifier rejects, `4` on any accept.
+- Scratch defaults live under `.cache/zk-diff-harness/` (gitignored):
+
+| command or test | flag | default |
+|---|---|---|
+| `zkd run` | `--work` | `.cache/zk-diff-harness/run` |
+| `zkd circuits witness` | `--out` | `.cache/zk-diff-harness/witnesses` |
+| `zkd circuits reproduce-vks` | `--work` | `.cache/zk-diff-harness/reproduce-vks` |
+| `crates/zkd-driver/tests/native.rs` | scratch dir | `.cache/zk-diff-harness/native-test` |
 
 ## 10. Invariants (tested or to be tested)
 - I1 `pins/*.json`, Rust constants, `scripts/zk-toolchain.sh` and the adapters' revs agree (tests: `circuit_pins_match_rust_constants`, `toolchain_script_agrees_with_pins_json`, `repository_adapters_agree_with_the_pins`).
 - I2 `bb_prove` carries `--zk` iff the flavour is ZK, and always `--oracle_hash keccak`.
 - I3 A crash is never reported as an adapter verdict; the host derives it.
 - I4 Reports and JSON always carry the notice and gate status.
-- I5 No third-party source is committed; `third_party/`, `.cache/`, `.toolchain/`, `adapters/*/target` are git-ignored.
+- I5 No third-party source is committed; `third_party/`, `.cache/`, `.toolchain/`, `adapters/*/target` are git-ignored. Scratch output lives under `.cache/zk-diff-harness/` (section 9), never under the tracked `work/` tree.
 - I6 No private key, mainnet datum or non-synthetic witness enters the repo (G-SECRETS).
+- I7 Our code produces no forgery bytes. A regression artefact is used only after its pinned SHA-256 matches (section 2.4, 5a).
+- I8 Private-first results are never written outside `.cache/zk-diff-harness/private/` (section 5a).

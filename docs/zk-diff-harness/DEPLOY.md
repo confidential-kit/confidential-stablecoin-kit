@@ -42,7 +42,7 @@ Env vars: none required. `NARGO`, `BB`, `ZKD_TOOLCHAIN_PROFILE` come from `scrip
 ## 4. Must never happen
 
 - Any mainnet or testnet transaction from this project. There is no reason for one: the harness measures in a local Soroban test host.
-- Committing `.toolchain/`, `.cache/`, `work/`, `third_party/` or `adapters/*/target/` (git-ignored).
+- Committing `.toolchain/`, `.cache/` (including the scratch output under `.cache/zk-diff-harness/`), `third_party/` or `adapters/*/target/` (git-ignored).
 - Describing the report as an audit or as evidence of zero-knowledge.
 
 ## 5. Open before hosting (from the 2026-11-08 audit)

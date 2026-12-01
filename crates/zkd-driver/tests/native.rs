@@ -36,7 +36,11 @@ fn generator(tag: &str) -> BbProofGenerator {
         );
     }
     t.verify_versions().expect("toolchain versions match pins");
-    let mut g = BbProofGenerator::new(t, checkout, root().join("work/native-test").join(tag));
+    let mut g = BbProofGenerator::new(
+        t,
+        checkout,
+        root().join(".cache/zk-diff-harness/native-test").join(tag),
+    );
     g.crs_dir = Some(root().join(".cache/bb-crs"));
     g
 }

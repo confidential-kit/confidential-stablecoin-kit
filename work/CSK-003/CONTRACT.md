@@ -74,7 +74,7 @@ All four given 2026-12-01 (A4 as "defaults"). D3 is approved only as "prebuilt b
 ## Acceptance criteria
 Checks named "test" are written by the Test author from this contract and SPEC; the names are indicative.
 
-- [ ] **AC1 (F1, scratch).** The defaults of `zkd run --work`, `zkd circuits witness --out`, `zkd circuits reproduce-vks --work` and the scratch dir in `crates/zkd-driver/tests/native.rs` resolve under `.cache/zk-diff-harness/` (D1). Check: a unit test parses each command with no flags and asserts the default path. `grep -rnE '"work/' crates/` prints nothing. After the S11 runs, `git status --porcelain` shows nothing new under `work/` except `work/CSK-003/`.
+- [ ] **AC1 (F1, scratch).** The defaults of `zkd run --work`, `zkd circuits witness --out-dir` (the real flag; SPEC section 9 says `--out` by mistake, to be corrected by the Spec owner), `zkd circuits reproduce-vks --work` and the scratch dir in `crates/zkd-driver/tests/native.rs` resolve under `.cache/zk-diff-harness/` (D1). Check: a unit test parses each command with no flags and asserts the default path. `grep -rnE '"work/' crates/` prints nothing. After the S11 runs, `git status --porcelain` shows nothing new under `work/` except `work/CSK-003/`.
 - [ ] **AC2 (S0 facts recorded).** `work/CSK-003/UPSTREAM-FACTS.md` lists, with date, command and output, every [U] row above:
   - the fixed head as a full 40-hex SHA;
   - proof that the fix commit is an ancestor (`git merge-base --is-ancestor <fix> <head>` exit 0);
@@ -127,7 +127,7 @@ Every code step runs red (Test author), then green (Implementer), then review (S
 |---|---|---|---|---|
 | S0 | Lead, with A3 network approval | Read-only upstream facts into `work/CSK-003/UPSTREAM-FACTS.md` (AC2). No repo code | 0 code | A1, A3 |
 | S1 | Spec owner | Land "Spec changes first" in `docs/zk-diff-harness/SPEC.md`; freeze the S0 values | ~120 doc lines | M2 committed, S0 |
-| S2 | Test author, Implementer | F1 scratch defaults (AC1) plus the four doc lines naming `work/` | ~30 | S1 |
+| S2 | Test author, Implementer | F1 scratch defaults (AC1) plus the two doc lines naming `work/` that are in scope (`witness-source.md` line 20, `DEPLOY.md` line 45; `TASKS.md` entries are historic and out of scope) | ~30 | S1 |
 | S3 | Test author, Implementer | `VerifierId::NethermindPr38Vulnerable`, pins entry, schema enum, `budget.rs` and pins-check exhaustiveness (AC4, code part) | ~80 | S1 |
 | S4 | Test author, Implementer | `ProverProfile` type and the expectation table with its spec-vs-code test (AC5). Stock profiles `oz` and `nethermind` only; the `oz-libra-boundary` variant and its rows **moved to M3b** | ~90 | S3 |
 | S5 | Implementer (adapter copy) | `adapters/nethermind-pr38-vulnerable/` from the current pr38 adapter, id changed; lockfile copied (AC4, adapter part) | ~40 plus copied lockfile | S3 |
@@ -247,6 +247,7 @@ None. The statement checklist (C5) lists the relations each engine operation mus
 - **No zero-knowledge evidence.** The witness-hiding statistic is unchanged and is not evidence of zero-knowledge. G-ZK stays closed.
 - **The fixed pin's honest path is untested (partial delivery, added 2026-12-01).** With the patched prover moved to M3b, no honest fixed-format ZK proof is run against `nethermind_pr38` in M3. Its ZK cells are expected `reject` and flagged uninformative, so M3 cannot show that the fixed verifier accepts valid ZK proofs, nor that its ZK negative cells mean anything.
 - **Fake verifiers.** The unit tests use fake verifiers. Only the S11 runs touch real verifiers, and only for the pins and profiles listed.
+- **The `native.rs` scratch-path test reads source text** (S2 review F2). Its tests are `#[ignore]`d (they need nargo and bb), so a string-literal check stands in for a run; a dead literal plus a different real path would pass. The S11 runs, with `git status --porcelain`, are the real check.
 
 ## Out of scope
 - Writing, modifying, extending or generating any forgery. Running upstream forging code or scripts. Per-sub-argument "free parameter" attacks (excluded by C18). Submitting anything to testnet or mainnet.

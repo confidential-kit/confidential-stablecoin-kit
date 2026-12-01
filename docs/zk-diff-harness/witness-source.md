@@ -17,7 +17,7 @@ Every argument must resolve to an OZ `global NAME: Field = <literal>;` or a lite
 - No cryptography in this repo (G-CRYPTO): OZ computed and pinned every derived value (commitments, ciphertexts, curve points) and asserts them in its own tests (`transfer_fixtures_match_lib`, etc.). `nargo execute` re-checks every constraint.
 - Synthetic only (G-SECRETS): the values are OZ's published test vectors, for example `sk = 0xdead`, `addr_f = 0xbeef`.
 - Option (A) (the TS SDK) needed a slow git install of a third-party package; (C) needed new Noir code. (B) needed neither.
-- Nothing from OZ is committed: `Prover.toml` files are written into the git-ignored scratch copy (`work/`). Reports store only SHA-256 hashes of the inputs.
+- Nothing from OZ is committed: `Prover.toml` files are written into the git-ignored scratch directory (`.cache/zk-diff-harness/witnesses/` by default). Reports store only SHA-256 hashes of the inputs.
 
 ## Evidence [P, 2026-11-08, Fedora 43 x86-64, nargo 1.0.0-beta.11 + bb 0.87.0]
 - `cargo test -p sik-zkd-driver --test native -- --ignored native_all_prove_and_verify_both_flavours`: for all six circuits and both flavours, `nargo execute` solved the witness, `bb prove` wrote a 14,592-byte (non-ZK) or 16,224-byte (ZK) proof, public inputs had the expected length (6, 16, 25, 25, 26, 11 words), `bb verify` accepted the proof with the matching flavour flag and rejected it under the other. 93.6 s for the 12 proofs.

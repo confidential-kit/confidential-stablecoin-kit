@@ -28,7 +28,7 @@ pub struct RunArgs {
     #[arg(long, default_value = "target/adapters")]
     adapters: PathBuf,
     /// Scratch directory (git-ignored).
-    #[arg(long, default_value = "work/run")]
+    #[arg(long, default_value = ".cache/zk-diff-harness/run")]
     work: PathBuf,
     /// Output directory for matrix.json, report.md, report.json, run.json.
     #[arg(long, default_value = "reports/zk-diff-harness/latest")]

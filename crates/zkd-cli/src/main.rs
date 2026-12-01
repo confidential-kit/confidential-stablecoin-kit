@@ -4,6 +4,8 @@
 
 mod pins_check;
 mod runcmd;
+#[cfg(test)]
+mod scratch_defaults_tests;
 
 use clap::{Parser, Subcommand};
 use sik_zkd_core::circuit::CircuitId;
@@ -82,7 +84,7 @@ enum CircuitsCmd {
         #[arg(long, default_value = ".cache/oz-stellar-contracts")]
         checkout: PathBuf,
         /// Output directory: one `<circuit>.Prover.toml` per circuit.
-        #[arg(long, default_value = "work/witnesses")]
+        #[arg(long, default_value = ".cache/zk-diff-harness/witnesses")]
         out_dir: PathBuf,
     },
     /// Compile the six circuits and `bb write_vk --oracle_hash keccak`; compare with OZ's committed
@@ -92,7 +94,7 @@ enum CircuitsCmd {
         #[arg(long, default_value = ".cache/oz-stellar-contracts")]
         checkout: PathBuf,
         /// Scratch directory (a fresh one per profile is used).
-        #[arg(long, default_value = "work/reproduce-vks")]
+        #[arg(long, default_value = ".cache/zk-diff-harness/reproduce-vks")]
         work: PathBuf,
     },
 }

@@ -44,3 +44,9 @@ The fork has no releases. `FORGERY.md` section 5 builds the patched `bb` from so
 3. Because upstream closed the PR and is rewriting for bb 6.1.0, effort on a 0.87.0 patched prover has a short shelf life. Recommended: (c) for now.
 4. The re-pin target `5c0329ce` still exists and is the only fixed ZK verifier on bb 0.87.0, but it is a frozen fork branch. `nethermind_pr38`'s role in the pins and SPEC changes from "ZK port under review" to "ZK port, PR closed 2026-12-01".
 5. MILESTONES Part 0 and P1 talk about re-run evidence offered on PR #38 (a thread that is now closed). Whether and where to offer it is the user's call (G-OUTREACH).
+
+## Addendum, 2026-12-04 (S6): verifier API at the fixed head
+Read from the fetched source at `5c0329ce` (cargo git checkout; `verifier.rs`). Not recorded by S0.
+- `verify` and `verify_with_flavor` no longer take `&Env` (lines 176, 190).
+- `VkLoadError` has a new variant `InvalidPoint` (line 46). The probe maps it to the existing reject code 3.
+- Proof lengths unchanged: 14,592 and 16,224 bytes (compile-time asserts pass).

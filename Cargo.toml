@@ -5,7 +5,7 @@
 # Kept OUT of this workspace (own [workspace], own Cargo.lock) because their soroban-sdk majors cannot share a lockfile:
 #   adapters/nethermind-main  soroban-sdk 28.0.0
 #   adapters/perch-zk         soroban-sdk 27.0.6
-#   adapters/nethermind-pr38  soroban-sdk 26.1.1
+#   adapters/nethermind-pr38  soroban-sdk 28.0.0 (adapters/nethermind-pr38-vulnerable: 26.1.1)
 [workspace]
 resolver = "2"
 members = [

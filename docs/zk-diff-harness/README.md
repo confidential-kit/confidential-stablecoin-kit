@@ -28,7 +28,8 @@ Why it exists: OZ's confidential token verifies proofs with Nethermind's `rs-sor
 | id | repo @ commit | role |
 |---|---|---|
 | `nethermind_main` | `NethermindEth/rs-soroban-ultrahonk` @ `9aae958` | non-ZK control |
-| `nethermind_pr38` | `indextree/rs-soroban-ultrahonk` @ `de1dfa7` (PR #38 head) | ZK port under review |
+| `nethermind_pr38` | `indextree/rs-soroban-ultrahonk` @ `5c0329c` (PR #38 head when closed 2026-12-01; contains fix `d9de33c`) | ZK port, PR closed upstream |
+| `nethermind_pr38_vulnerable` | `indextree/rs-soroban-ultrahonk` @ `de1dfa7` (PR #38 head 2026-07-11, measured by the 2026-11-08 run) | known-vulnerable control; forgery regression family only |
 | `perch_zk` | `stellar-registry/perch` @ `2258433`, `vendor/ultrahonk-soroban-verifier` (`zk.rs`) | ZK delta, unaudited |
 
 Details, licences, last pushes and candidates not in the matrix: `pins/verifiers.json`, `SPEC.md` 2.3, `PRIOR-ART.md`.
@@ -37,7 +38,7 @@ Details, licences, last pushes and candidates not in the matrix: `pins/verifiers
 ```
 Cargo.toml  rust-toolchain.toml (1.97.1)         own workspace, ADR-0002
 crates/zkd-{core,driver,verifiers,harness,report,cli}   sik-zkd-* crates (ARCHITECTURE.md)
-adapters/{nethermind-main,nethermind-pr38,perch-zk}     one binary + one lockfile per verifier, NOT workspace members (decision D2)
+adapters/{nethermind-main,nethermind-pr38,nethermind-pr38-vulnerable,perch-zk}  one binary + one lockfile per verifier, NOT workspace members (decision D2)
 pins/{toolchain,circuits,verifiers}.json                every pinned fact, embedded and tested
 schemas/result-matrix.schema.json                       JSON Schema 2020-12 of the output
 scripts/{zk-toolchain,fetch-circuits,fetch-verifiers,build-adapters,check}.sh
@@ -55,7 +56,7 @@ cargo test --workspace                              # unit tests, hermetic
 eval "$(scripts/zk-toolchain.sh)"                   # nargo 1.0.0-beta.11 + bb 0.87.0, SHA-256 pinned, into .toolchain/
 eval "$(scripts/zk-toolchain.sh --profile nethermind)"   # nargo 1.0.0-beta.9 instead
 scripts/fetch-circuits.sh && cargo run -q -p sik-zkd-cli -- circuits check .cache/oz-stellar-contracts
-scripts/build-adapters.sh --check                   # cargo check the 3 adapters (network, 10-13 min each cold)
+scripts/build-adapters.sh --check                   # cargo check the 4 adapters (network, 10-13 min each cold)
 cargo run -q -p sik-zkd-cli -- report --input matrix.json --out-dir out/    # render a result matrix
 cargo run --release -p sik-zkd-cli -- run --out reports/latest   # the full matrix (needs toolchain, circuits, adapters)
 ```

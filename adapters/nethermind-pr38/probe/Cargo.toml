@@ -14,6 +14,7 @@ crate-type = ["cdylib"]
 doctest = false
 
 [dependencies]
-# PR #38 uses `alloc`; its own contract enables soroban-sdk "alloc" the same way.
+# At 5c0329ce the verifier crate itself no longer needs `alloc`, but PR #38's own contract
+# (contracts/rs-soroban-ultrahonk) still enables soroban-sdk "alloc"; the probe matches it.
 soroban-sdk = { workspace = true, features = ["alloc"] }
 ultrahonk_soroban_verifier = { workspace = true }

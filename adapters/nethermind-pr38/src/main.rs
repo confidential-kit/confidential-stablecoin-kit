@@ -10,9 +10,10 @@ use sik_zkd_core::flavour::ProofFlavour;
 use sik_zkd_core::verifier::VerifierId;
 
 /// Must equal the rev in Cargo.toml and pins/verifiers.json (checked by `zkd pins check`).
-const VERIFIER_REV: &str = "de1dfa75cd6f86409eabb633ea741d0795e7b487";
+const VERIFIER_REV: &str = "5c0329ce09da3ff72efc86c5b3b6599d7ae4745a";
 
-// Compile-time checks that the pin has both layouts (456 and 507 words).
+// Compile-time checks that the pin has both layouts (456 and 507 words). The Libra boundary fix
+// (d9de33cf) keeps the ZK proof at 507 words; only its content changes.
 const _: () = assert!(ultrahonk_soroban_verifier::PROOF_BYTES == 14_592);
 const _: () = assert!(ultrahonk_soroban_verifier::ZK_PROOF_BYTES == 16_224);
 
@@ -20,7 +21,7 @@ fn main() {
     host::Adapter {
         verifier: VerifierId::NethermindPr38,
         verifier_rev: VERIFIER_REV,
-        soroban_sdk_major: 26,
+        soroban_sdk_major: 28,
         flavours: &[ProofFlavour::UltraKeccak, ProofFlavour::UltraKeccakZk],
     }
     .main();

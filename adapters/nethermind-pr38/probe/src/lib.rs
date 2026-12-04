@@ -31,13 +31,13 @@ fn map_verify(e: VerifyError) -> ProbeError {
     }
 }
 
-use ultrahonk_soroban_verifier::{ProofFlavor, UltraHonkVerifier, VkLoadError};
-use ultrahonk_soroban_verifier::verifier::VerifyError;
+use ultrahonk_soroban_verifier::{ProofFlavor, UltraHonkVerifier, VerifyError, VkLoadError};
 
 fn map_vk(e: VkLoadError) -> ProbeError {
     match e {
         VkLoadError::WrongLength => ProbeError::VkWrongLength,
         VkLoadError::InvalidParameters => ProbeError::VkInvalidParameters,
+        VkLoadError::InvalidPoint => ProbeError::VkInvalidPoint,
     }
 }
 
@@ -54,9 +54,9 @@ impl Probe {
     ) -> Result<(), ProbeError> {
         let v = UltraHonkVerifier::new(&env, &vk).map_err(map_vk)?;
         match flavour {
-            0 => v.verify(&env, &proof, &public_inputs),
-            1 => v.verify_with_flavor(&env, &proof, &public_inputs, ProofFlavor::UltraKeccak),
-            2 => v.verify_with_flavor(&env, &proof, &public_inputs, ProofFlavor::UltraKeccakZk),
+            0 => v.verify(&proof, &public_inputs),
+            1 => v.verify_with_flavor(&proof, &public_inputs, ProofFlavor::UltraKeccak),
+            2 => v.verify_with_flavor(&proof, &public_inputs, ProofFlavor::UltraKeccakZk),
             _ => return Err(ProbeError::UnsupportedFlavour),
         }
         .map_err(map_verify)

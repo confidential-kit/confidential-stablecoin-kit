@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Adapter for verifier `nethermind_pr38`. Its own workspace root with its own Cargo.lock: NOT a member of the
-# parent workspace, because it links soroban-sdk 26.1.1 while the other adapters link other majors
+# parent workspace: each adapter keeps its own soroban-sdk version (this one 28.0.0) and its own lockfile
 # (ARCHITECTURE.md D2). Two crates share this lockfile so the host and the Wasm see one verifier rev:
 #   - this package: the host binary (soroban-sdk testutils Env, budget metering, protocol I/O);
 #   - probe/: a no_std contract wrapping the verifier, built with `stellar contract build`.
@@ -11,8 +11,8 @@
 members = ["probe"]
 
 [workspace.dependencies]
-ultrahonk_soroban_verifier = { git = "https://github.com/indextree/rs-soroban-ultrahonk", rev = "de1dfa75cd6f86409eabb633ea741d0795e7b487" }
-soroban-sdk = { version = "=26.1.1", default-features = false }
+ultrahonk_soroban_verifier = { git = "https://github.com/indextree/rs-soroban-ultrahonk", rev = "5c0329ce09da3ff72efc86c5b3b6599d7ae4745a" }
+soroban-sdk = { version = "=28.0.0", default-features = false }
 
 [package]
 name = "zkd-adapter-nethermind-pr38"

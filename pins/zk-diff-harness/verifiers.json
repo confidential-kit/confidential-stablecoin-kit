@@ -1,7 +1,7 @@
 {
   "schema": "zkd-pins-verifiers/1",
   "checked_on": "2026-10-31",
-  "note": "Every rev is a full 40-hex commit SHA read with `gh api` on checked_on. Licence is the SPDX id GitHub reports plus what the crate's own files say. Pins are for git dependencies in adapters/*/Cargo.toml; nothing is vendored (G-LICENCE). Exception: the nethermind_pr38_vulnerable entry reuses the rev, licence, SDK major and API read on checked_on for the old nethermind_pr38 pin, but its role, rev_note and audit text rest on the CSK-003 S0 facts read with `gh api` on 2026-12-01 (work/CSK-003/UPSTREAM-FACTS.md), which also confirmed that rev still resolves.",
+  "note": "Every rev is a full 40-hex commit SHA read with `gh api` on checked_on. Licence is the SPDX id GitHub reports plus what the crate's own files say. Pins are for git dependencies in adapters/*/Cargo.toml; nothing is vendored (G-LICENCE). Exceptions: the nethermind_pr38 entry was re-pinned in CSK-003 S6 and rests on the S0 facts read with `gh api` on 2026-12-01 plus the source at its rev fetched on 2026-12-04 (see its rev_note); the nethermind_pr38_vulnerable entry reuses the rev, licence, SDK major and API read on checked_on for the old nethermind_pr38 pin, but its role, rev_note and audit text rest on the CSK-003 S0 facts read with `gh api` on 2026-12-01 (work/CSK-003/UPSTREAM-FACTS.md), which also confirmed that rev still resolves.",
   "active": [
     {
       "id": "nethermind_main",
@@ -19,17 +19,17 @@
     },
     {
       "id": "nethermind_pr38",
-      "role": "ZK port under review (PR #38)",
+      "role": "ZK port, PR closed upstream",
       "repo": "https://github.com/indextree/rs-soroban-ultrahonk",
-      "rev": "de1dfa75cd6f86409eabb633ea741d0795e7b487",
-      "rev_note": "Head of PR #38 (branch feat/zk in the fork), 2026-07-11. Base of the PR is 661db07; main is 32+ commits ahead and the PR is mergeable_state=dirty. Opened against NethermindEth/rs-soroban-ultrahonk, still open, 0 reviews and 0 comments on 2026-10-31.",
+      "rev": "5c0329ce09da3ff72efc86c5b3b6599d7ae4745a",
+      "rev_note": "Head of PR #38 (branch feat/zk in the fork) when the PR was closed unmerged on 2026-12-01 (base 661db07, 42 commits); a frozen fork branch, not a PR under review. Contains the fix d9de33cfa8aa204e809491044c22814d20683a3a (2026-11-17, \"fix(zk): enforce the Libra boundary opening A(1) = 0\"); git merge-base --is-ancestor exits 0 on the source cargo fetched. last_push is the committer date of this commit (2026-11-17T15:18:43+09:00); the fork's own last push was not recorded. Read with gh api on 2026-12-01 (work/CSK-003/UPSTREAM-FACTS.md); soroban-sdk version, licence files and api read from the source at this rev fetched by cargo on 2026-12-04 (CSK-003 S6).",
       "crate_path": "crates/ultrahonk-soroban-verifier",
-      "licence": "MIT",
-      "last_push": "2026-07-11",
-      "soroban_sdk_major": 26,
+      "licence": "MIT (as GitHub reports for the fork); the workspace manifest at this rev says MIT OR Apache-2.0, and LICENSE-MIT and LICENSE-APACHE are both present",
+      "last_push": "2026-11-17",
+      "soroban_sdk_major": 28,
       "flavours": ["ultra_keccak", "ultra_keccak_zk"],
-      "api": "UltraHonkVerifier::new(&Env, &Bytes) ; .verify(&Env, &Bytes proof, &Bytes pis) infers flavour from proof length; .verify_with_flavor(..., ProofFlavor) enforces one",
-      "audit": "None. AI-assisted per the PR body; no human review."
+      "api": "UltraHonkVerifier::new(&Env, &Bytes vk) -> Result<_, VkLoadError>; .verify(&Bytes proof, &Bytes pis) infers flavour from proof length; .verify_with_flavor(&Bytes proof, &Bytes pis, ProofFlavor) enforces one; -> Result<(), VerifyError>",
+      "audit": "None for the ZK port. The fork's audits/ folder holds OpenZeppelin's audit of the non-ZK verifier at 661db07 (the PR's base), which does not cover the ZK paths. Upstream (PR #38 comment by indextree, 2026-11-17; FORGERY.md) reports that the pre-fix verifier accepts a published forged ZK proof, and that this commit, which contains the fix d9de33cf, rejects that forged proof and also rejects stock bb 0.87.0 ZK proofs (a proof-format change). These are upstream's reports, not reproduced by us; we did no review of the fix."
     },
     {
       "id": "nethermind_pr38_vulnerable",

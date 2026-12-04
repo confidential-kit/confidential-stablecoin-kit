@@ -247,6 +247,9 @@ None. The statement checklist (C5) lists the relations each engine operation mus
 - **S8a (S4 review):** the matrix header and rows parse profile and verifier ids from strings only (negative test for `{"oz":null}`).
 - **S8a/S9 (S4 review):** `differential.rs` `expected_for_valid_proof` is removed or delegates to `sik_zkd_core::profile`.
 
+## Re-approval (AC2, shape change)
+- 2026-12-04, user (approval question in the session): the verifier API change found in S6 and the `probe/src/lib.rs` edit are approved.
+
 ## Approved changes to locked tests
 - 2026-12-04, user (ran the edit themselves): `crates/zkd-core/tests/prover_profile.rs` line 56 `.iter().copied().collect()` -> `.to_vec()` (clippy `iter_cloned_collect`); same assertion; `tests.lock` hash updated.
 

@@ -53,7 +53,7 @@ Release assets are pinned by SHA-256 and verified **before** unpacking. **Measur
 |---|---|---|---|---|---|
 | `nethermind_main` | `NethermindEth/rs-soroban-ultrahonk` @ `9aae9581eab7bc4c69209c0322e54e119ed3180e` (main, 2026-10-12; = crate 0.1.0 tag) | MIT OR Apache-2.0 | 28 | non-ZK | control |
 | `nethermind_pr38` | `indextree/rs-soroban-ultrahonk` @ `5c0329ce09da3ff72efc86c5b3b6599d7ae4745a` (branch `feat/zk`, head of PR #38 when it was closed; contains fix `d9de33cfa8aa204e809491044c22814d20683a3a`) | MIT (as GitHub reports; `LICENSE-MIT` and `LICENSE-APACHE` both present, 2026-12-01) | 28 | both (flavour inferred from proof length; `verify_with_flavor` at this head [U]) | ZK port, PR closed upstream 2026-12-01; frozen branch |
-| `nethermind_pr38_vulnerable` | `indextree/rs-soroban-ultrahonk` @ `de1dfa75cd6f86409eabb633ea741d0795e7b487` (head of PR #38 on 2026-07-11; still resolvable 2026-12-01) | MIT (as read 2026-10-31) | 26 | both (by proof length, or `verify_with_flavor`) | known-vulnerable control; regression family only |
+| `nethermind_pr38_vulnerable` | `indextree/rs-soroban-ultrahonk` @ `de1dfa75cd6f86409eabb633ea741d0795e7b487` (head of PR #38 on 2026-07-11; still resolvable 2026-12-01) | MIT (as read 2026-10-31) | 26 | both (by proof length, or `verify_with_flavor`) | known-vulnerable control; forgery regression family only |
 | `perch_zk` | `stellar-registry/perch` @ `2258433aa340428d65676cd269c8e4240674deb1` (main; `zk.rs` last changed 2026-10-09 in `9405bad`) | Apache-2.0 (vendored crate MIT) | 27 | both (separate `UltraHonkVerifier` / `UltraHonkZkVerifier`) | ZK delta, unaudited |
 
 Notes on the two PR #38 rows [P]:
@@ -209,7 +209,7 @@ Added by CSK-003:
 | command or test | flag | default |
 |---|---|---|
 | `zkd run` | `--work` | `.cache/zk-diff-harness/run` |
-| `zkd circuits witness` | `--out` | `.cache/zk-diff-harness/witnesses` |
+| `zkd circuits witness` | `--out-dir` | `.cache/zk-diff-harness/witnesses` |
 | `zkd circuits reproduce-vks` | `--work` | `.cache/zk-diff-harness/reproduce-vks` |
 | `crates/zkd-driver/tests/native.rs` | scratch dir | `.cache/zk-diff-harness/native-test` |
 

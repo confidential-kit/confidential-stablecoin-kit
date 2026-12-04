@@ -1,7 +1,7 @@
 {
   "schema": "zkd-pins-verifiers/1",
   "checked_on": "2026-10-31",
-  "note": "Every rev is a full 40-hex commit SHA read with `gh api` on checked_on. Licence is the SPDX id GitHub reports plus what the crate's own files say. Pins are for git dependencies in adapters/*/Cargo.toml; nothing is vendored (G-LICENCE).",
+  "note": "Every rev is a full 40-hex commit SHA read with `gh api` on checked_on. Licence is the SPDX id GitHub reports plus what the crate's own files say. Pins are for git dependencies in adapters/*/Cargo.toml; nothing is vendored (G-LICENCE). Exception: the nethermind_pr38_vulnerable entry reuses the rev, licence, SDK major and API read on checked_on for the old nethermind_pr38 pin, but its role, rev_note and audit text rest on the CSK-003 S0 facts read with `gh api` on 2026-12-01 (work/CSK-003/UPSTREAM-FACTS.md), which also confirmed that rev still resolves.",
   "active": [
     {
       "id": "nethermind_main",
@@ -30,6 +30,20 @@
       "flavours": ["ultra_keccak", "ultra_keccak_zk"],
       "api": "UltraHonkVerifier::new(&Env, &Bytes) ; .verify(&Env, &Bytes proof, &Bytes pis) infers flavour from proof length; .verify_with_flavor(..., ProofFlavor) enforces one",
       "audit": "None. AI-assisted per the PR body; no human review."
+    },
+    {
+      "id": "nethermind_pr38_vulnerable",
+      "role": "known-vulnerable control; forgery regression family only",
+      "repo": "https://github.com/indextree/rs-soroban-ultrahonk",
+      "rev": "de1dfa75cd6f86409eabb633ea741d0795e7b487",
+      "rev_note": "Head of PR #38 on 2026-07-11, the commit the 2026-11-08 run measured and reported clean. Its date is before the fix commit d9de33cf (2026-11-17, \"fix(zk): enforce the Libra boundary opening A(1) = 0\"). Not the feat/zk-fragile head 2b6a8eb9 (35 commits ahead of de1dfa75, 0 behind). Chosen as the control under CSK-003 D5; see work/CSK-003/UPSTREAM-FACTS.md. Runs in the forgery regression family only; left out of the full-matrix plan unless named in --verifiers.",
+      "crate_path": "crates/ultrahonk-soroban-verifier",
+      "licence": "MIT",
+      "last_push": "2026-07-11",
+      "soroban_sdk_major": 26,
+      "flavours": ["ultra_keccak", "ultra_keccak_zk"],
+      "api": "UltraHonkVerifier::new(&Env, &Bytes) ; .verify(&Env, &Bytes proof, &Bytes pis) infers flavour from proof length; .verify_with_flavor(..., ProofFlavor) enforces one",
+      "audit": "None. Upstream (PR #38 comment by indextree, 2026-11-17; FORGERY.md) reports that the Libra argument does not bind libra_evaluation and that a published forged ZK proof is accepted by \"the pre-fix verifier\"; which commit that was is not recorded (S0, 2026-12-01). Whether this commit accepts the forged proof is not established; CSK-003 S11 measures it."
     },
     {
       "id": "perch_zk",

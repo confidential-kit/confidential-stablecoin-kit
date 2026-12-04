@@ -6,7 +6,7 @@
 #   zkd-adapter-<id>      host binary (soroban-sdk testutils Env + budget metering)
 #   zkd-probe-<id>.wasm   the verifier wrapped in a probe contract, built for wasm32v1-none
 #
-#   scripts/zk-diff-harness/build-adapters.sh                    # all three, release host + probe wasm
+#   scripts/zk-diff-harness/build-adapters.sh                    # all four, release host + probe wasm
 #   scripts/zk-diff-harness/build-adapters.sh nethermind-main    # one adapter (directory name)
 #   scripts/zk-diff-harness/build-adapters.sh --check            # cargo check only (host + probe), no artefacts
 #

@@ -15,14 +15,26 @@ pub enum VerifierId {
     NethermindPr38,
     /// `stellar-registry/perch` `vendor/ultrahonk-soroban-verifier` with the `zk.rs` delta (unaudited).
     PerchZk,
+    /// PR #38 at `de1dfa75`, the commit the 2026-11-08 run measured and upstream later showed
+    /// forgeable: known-vulnerable control, forgery regression family only. Not in [`Self::ALL`].
+    NethermindPr38Vulnerable,
 }
 
 impl VerifierId {
-    /// All active verifiers.
+    /// The full-matrix verifiers (`Plan::full()`, the default of `zkd run --verifiers`). The
+    /// known-vulnerable control is left out; it runs only when named (SPEC 2.3).
     pub const ALL: [VerifierId; 3] = [
         VerifierId::NethermindMain,
         VerifierId::NethermindPr38,
         VerifierId::PerchZk,
+    ];
+
+    /// Every known verifier id: [`Self::ALL`] plus the known-vulnerable control.
+    pub const KNOWN: [VerifierId; 4] = [
+        VerifierId::NethermindMain,
+        VerifierId::NethermindPr38,
+        VerifierId::PerchZk,
+        VerifierId::NethermindPr38Vulnerable,
     ];
 
     /// Stable snake_case key.
@@ -31,6 +43,7 @@ impl VerifierId {
             VerifierId::NethermindMain => "nethermind_main",
             VerifierId::NethermindPr38 => "nethermind_pr38",
             VerifierId::PerchZk => "perch_zk",
+            VerifierId::NethermindPr38Vulnerable => "nethermind_pr38_vulnerable",
         }
     }
 
@@ -43,7 +56,9 @@ impl VerifierId {
     pub const fn claimed_flavours(self) -> &'static [ProofFlavour] {
         match self {
             VerifierId::NethermindMain => &[ProofFlavour::UltraKeccak],
-            VerifierId::NethermindPr38 | VerifierId::PerchZk => {
+            VerifierId::NethermindPr38
+            | VerifierId::PerchZk
+            | VerifierId::NethermindPr38Vulnerable => {
                 &[ProofFlavour::UltraKeccak, ProofFlavour::UltraKeccakZk]
             }
         }
@@ -54,9 +69,9 @@ impl VerifierId {
         matches!(self, VerifierId::NethermindMain)
     }
 
-    /// Parse a stable key.
+    /// Parse a stable key (any known id, including ones outside the full matrix).
     pub fn from_key(s: &str) -> Option<VerifierId> {
-        VerifierId::ALL.into_iter().find(|v| v.key() == s)
+        VerifierId::KNOWN.into_iter().find(|v| v.key() == s)
     }
 }
 

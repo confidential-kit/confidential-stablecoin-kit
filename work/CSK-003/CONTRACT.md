@@ -234,6 +234,16 @@ None. The statement checklist (C5) lists the relations each engine operation mus
 - `cargo mutants …` → survivors listed (if A3 covers it).
 - Claims: `scripts/check-claims.sh` does not exist; the Claims auditor's manual read is recorded instead.
 
+## Carried from reviews (added 2026-12-02 by the Lead; see `REVIEW-S3-S5.md`)
+- **No `zkd run` of any kind before S6 lands.** Until then `nethermind_pr38` still pins the forgeable commit and a run would publish clean-looking verdicts under the fixed pin's name.
+- **S8a / S10:** the verifier record carries its pins `role`, the report renders it, and known-vulnerable rows are marked and never counted in "invalid inputs rejected" or the "all must reject cleanly" table. (Alternative, the user's call at S10 sign-off: refuse the id in `zkd run` outside the regression family.)
+- **S8b:** `info.verifier` returned by an adapter must equal the requested id (identity matters for the regression expectations); the pins loader rejects duplicate active ids.
+- **S8a:** the schema title and const move to `/3`; M3 does not ship `/2` with the new enum.
+- **S6 (Spec owner):** the SPEC 2.3 note that the pins file "still holds the 2026-10-31 values" is stale after S6; root `Cargo.toml` adapter comment and the README adapter count are corrected then (the root `Cargo.toml` comment is allowed in S6 for that line only).
+- **S8c:** the private results directory `.cache/zk-diff-harness/private/` is created mode 0700, with a test (S2 review X-F3).
+- **EVIDENCE:** record `cargo audit --no-fetch --stale` on the adapter lockfiles (RUSTSEC-2026-0387 crypto-bigint 0.5.5; RUSTSEC-2024-0436 paste; same as the existing pr38 adapter; advisory DB 2026-11-12, not refreshed).
+- **C10-style boundary check:** the pins loader's strict rejection of unknown active ids is accepted as in scope for AC4, although C10 for H is otherwise later.
+
 ## What these checks cannot catch
 - **One artefact is not a class.** Replaying one published forgery shows how each verifier treats those exact bytes. It does not show that a verifier rejects other forgeries of the same class, for example one built against that verifier's own transcript or VK. A verifier with the same Libra flaw can still reject this artefact for an unrelated reason (proof length, VK parsing, transcript differences). So **"Perch rejects the artefact" does not mean "Perch does not have the flaw"**.
 - **The fix itself is not exercised.** The fixed pin most likely rejects the old-format forgery on format or length alone. Unless upstream publishes a forgery attempt in the new format, nothing here tests the A(1) = 0 check. Fixed-pin `reject` is a format result, not a soundness result.

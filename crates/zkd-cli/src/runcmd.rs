@@ -36,7 +36,7 @@ pub struct RunArgs {
     /// Comma-separated circuits (default: all six).
     #[arg(long, value_delimiter = ',')]
     circuits: Vec<String>,
-    /// Comma-separated verifier ids (default: all three).
+    /// Comma-separated verifier ids (default: all three full-matrix verifiers; the known-vulnerable control runs only when named).
     #[arg(long, value_delimiter = ',')]
     verifiers: Vec<String>,
     /// Proofs of one witness per circuit and flavour for the witness-hiding check (0 disables).
@@ -176,9 +176,10 @@ pub fn run(a: RunArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
         CircuitId::from_stem,
         "circuit",
     )?;
+    // Default: the full-matrix plan (SPEC 2.3), which leaves out the known-vulnerable control.
     let verifier_ids = parse_list(
         &a.verifiers,
-        &VerifierId::ALL,
+        &Plan::full().verifiers,
         VerifierId::from_key,
         "verifier",
     )?;

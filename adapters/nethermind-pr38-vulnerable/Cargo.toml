@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adapter for verifier `nethermind_pr38_vulnerable`: PR #38 at de1dfa75, the commit the 2026-11-08 run
+# measured, later shown forgeable (known-vulnerable control, forgery regression family only;
+# CSK-003 AC4, D5). A copy of adapters/nethermind-pr38 before its re-pin, with only the names changed.
+# Its own workspace root with its own Cargo.lock: NOT a member of the parent workspace, because it links soroban-sdk 26.1.1 while the other adapters link other majors
+# (ARCHITECTURE.md D2). Two crates share this lockfile so the host and the Wasm see one verifier rev:
+#   - this package: the host binary (soroban-sdk testutils Env, budget metering, protocol I/O);
+#   - probe/: a no_std contract wrapping the verifier, built with `stellar contract build`.
+# The git rev below must equal pins/verifiers.json; `zkd pins check` enforces it. Nothing is vendored
+# (G-LICENCE).
+[workspace]
+members = ["probe"]
+
+[workspace.dependencies]
+ultrahonk_soroban_verifier = { git = "https://github.com/indextree/rs-soroban-ultrahonk", rev = "de1dfa75cd6f86409eabb633ea741d0795e7b487" }
+soroban-sdk = { version = "=26.1.1", default-features = false }
+
+[package]
+name = "zkd-adapter-nethermind-pr38-vulnerable"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+sik-zkd-core = { path = "../../crates/zkd-core" }
+serde_json = "1"
+hex = "0.4"
+sha2 = "0.10"
+soroban-sdk = { workspace = true, features = ["testutils"] }
+# Native copy only for the compile-time layout assertions in main.rs; verification runs in the Wasm probe.
+ultrahonk_soroban_verifier = { workspace = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Wasm profile for the probe (what the verifier repos use for their contracts).
+[profile.probe]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false

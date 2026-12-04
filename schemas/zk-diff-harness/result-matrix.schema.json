@@ -18,7 +18,7 @@
     "witness_hiding": { "type": "array", "items": { "$ref": "#/$defs/witness_hiding_row" } }
   },
   "$defs": {
-    "verifier_id": { "enum": ["nethermind_main", "nethermind_pr38", "perch_zk"] },
+    "verifier_id": { "enum": ["nethermind_main", "nethermind_pr38", "nethermind_pr38_vulnerable", "perch_zk"] },
     "circuit_id": { "enum": ["register", "withdraw", "transfer", "spender_transfer", "set_spender", "clawback"] },
     "flavour": { "enum": ["ultra_keccak", "ultra_keccak_zk"] },
     "verdict": { "enum": ["accept", "reject", "crash", "unsupported"] },

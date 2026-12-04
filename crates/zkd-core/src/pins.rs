@@ -4,6 +4,7 @@
 //! constants and with `scripts/zk-diff-harness/zk-toolchain.sh`.
 
 use crate::error::{Result, ZkdError};
+use crate::verifier::VerifierId;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -81,7 +82,8 @@ pub struct CircuitPins {
 /// One verifier row in `pins/zk-diff-harness/verifiers.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct VerifierPin {
-    /// Stable key.
+    /// Stable key; must be a known [`VerifierId`] key (an unknown id is a parse error).
+    #[serde(deserialize_with = "known_verifier_key")]
     pub id: String,
     /// Git URL.
     pub repo: String,
@@ -95,6 +97,19 @@ pub struct VerifierPin {
     pub soroban_sdk_major: u32,
     /// Audit status sentence.
     pub audit: String,
+}
+
+/// Accept only the exact key of a known [`VerifierId`], so a typo cannot pin nothing.
+fn known_verifier_key<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<String, D::Error> {
+    let s = String::deserialize(d)?;
+    match VerifierId::from_key(&s) {
+        Some(_) => Ok(s),
+        None => Err(serde::de::Error::custom(format!(
+            "unknown active verifier id {s:?}"
+        ))),
+    }
 }
 
 /// A candidate verifier that is not in the active matrix.
@@ -191,7 +206,7 @@ mod tests {
     #[test]
     fn verifier_pins_cover_every_verifier_id_with_full_shas() {
         let pins = verifiers().unwrap();
-        for v in VerifierId::ALL {
+        for v in VerifierId::KNOWN {
             let p = pins
                 .active
                 .iter()

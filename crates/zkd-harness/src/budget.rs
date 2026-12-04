@@ -30,7 +30,7 @@ pub struct BudgetRow {
 /// Aggregate the metered positive cells per verifier. Cells without metering are skipped.
 pub fn summarise(cells: &[Cell]) -> Vec<BudgetRow> {
     let mut rows: Vec<BudgetRow> = Vec::new();
-    for v in VerifierId::ALL {
+    for v in VerifierId::KNOWN {
         let metered: Vec<&Cell> = cells
             .iter()
             .filter(|c| {

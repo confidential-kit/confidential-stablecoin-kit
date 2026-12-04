@@ -13,6 +13,7 @@ pub mod error;
 pub mod flavour;
 pub mod matrix;
 pub mod pins;
+pub mod profile;
 pub mod verifier;
 
 /// Text that every report, JSON result and CLI banner must carry (SPEC section 1, ZKD-001).

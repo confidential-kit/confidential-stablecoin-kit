@@ -244,6 +244,12 @@ None. The statement checklist (C5) lists the relations each engine operation mus
 - **EVIDENCE:** record `cargo audit --no-fetch --stale` on the adapter lockfiles (RUSTSEC-2026-0387 crypto-bigint 0.5.5; RUSTSEC-2024-0436 paste; same as the existing pr38 adapter; advisory DB 2026-11-12, not refreshed).
 - **C10-style boundary check:** the pins loader's strict rejection of unknown active ids is accepted as in scope for AC4, although C10 for H is otherwise later.
 
+- **S8a (S4 review):** the matrix header and rows parse profile and verifier ids from strings only (negative test for `{"oz":null}`).
+- **S8a/S9 (S4 review):** `differential.rs` `expected_for_valid_proof` is removed or delegates to `sik_zkd_core::profile`.
+
+## Approved changes to locked tests
+- 2026-12-04, user (ran the edit themselves): `crates/zkd-core/tests/prover_profile.rs` line 56 `.iter().copied().collect()` -> `.to_vec()` (clippy `iter_cloned_collect`); same assertion; `tests.lock` hash updated.
+
 ## What these checks cannot catch
 - **One artefact is not a class.** Replaying one published forgery shows how each verifier treats those exact bytes. It does not show that a verifier rejects other forgeries of the same class, for example one built against that verifier's own transcript or VK. A verifier with the same Libra flaw can still reject this artefact for an unrelated reason (proof length, VK parsing, transcript differences). So **"Perch rejects the artefact" does not mean "Perch does not have the flaw"**.
 - **The fix itself is not exercised.** The fixed pin most likely rejects the old-format forgery on format or length alone. Unless upstream publishes a forgery attempt in the new format, nothing here tests the A(1) = 0 check. Fixed-pin `reject` is a format result, not a soundness result.

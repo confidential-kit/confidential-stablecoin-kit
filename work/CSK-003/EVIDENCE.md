@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Evidence: CSK-003
 
-Later steps append their own "Step Sn" sections below. This file currently holds step S2 only.
+Later steps append their own "Step Sn" sections below. This file holds steps S2 and S7. The S2 section describes the tree of its own date, not the current one.
 
 ## Step S2 (scratch defaults, AC1)
 
@@ -129,3 +129,153 @@ None blocking. Open items carried from REVIEW-S2.md, not S2 failures:
 - The 137-passed count is not an S2-specific count. 126 of those tests existed before; only 11 are new, and 2 of them (a wiring check and a scanner self-check) passed at red.
 - Reproducibility. One run on one machine, warm build cache, offline. Not run in CI and not on a clean checkout.
 - That the final ticket (CSK-003) is complete: only S2 of S0 to S12 is covered here, and the ticket is not marked done.
+
+## Step S7 and its fix round (forgery pins and `fetch-forgery.sh`, AC7 first half)
+
+This section was written by the Verifier and describes one tree, the final one below. It replaces the earlier S7 text. Logs named `*-S7.log` come from an earlier tree and are not current evidence; the current runs are the `*-S7f.log` files (the red-run logs are the exception, see below). There are no S3 to S6 sections in this file.
+
+### Tree and times
+- HEAD `88b6d21998e9dc6a232470f58f1c24eb2c9bbb0f` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain` (same before and after the runs):
+```
+ M docs/zk-diff-harness/SPEC.md
+ M work/CSK-003/EVIDENCE.md
+ M work/CSK-003/UPSTREAM-FACTS.md
+ M work/CSK-003/tests.lock
+?? crates/zkd-cli/tests/fetch_forgery_scratch_kit.rs
+?? crates/zkd-cli/tests/fetch_forgery_script.rs
+?? crates/zkd-core/tests/forgery_pins.rs
+?? pins/zk-diff-harness/forgeries.json
+?? scripts/zk-diff-harness/fetch-forgery.sh
+?? work/CSK-003/REVIEW-S7.md
+?? work/CSK-003/REVIEW-claims.md
+```
+- Content hash over tracked plus untracked-unignored files, excluding this file: `8b3c50041638e871f3a0b799a0fa5386407cfc043ddac4030e5a0c87d3c2e227`; excluding all of `work/`: `2e35ffb11aec5192eaab069e0a662ea1548635b33a646814410e5f4939e6b6b1`. Same in `tree-before-S7f.log`, `tree-after-S7f.log` and `status-final-S7f.log`.
+- SHA-256 of the changed files:
+
+| File | SHA-256 |
+|---|---|
+| `scripts/zk-diff-harness/fetch-forgery.sh` | `e24a1bd92f4a0b117a9dc2ee0d3b322409425cf2dec50aa8a8a612376ed5517c` |
+| `pins/zk-diff-harness/forgeries.json` | `dd2c1c94e614ed1df5e39cfca6d2ae71452fa08e9dc56547553c56e1fe8cbcaa` |
+| `docs/zk-diff-harness/SPEC.md` | `beb115c11dff954ffe60262567a1f8920f53c67ed42b9fb732788ba31bad8df5` |
+| other changed files | listed in `tree-after-S7f.log` |
+
+- Last edit before the runs: outside `work/`, 2026-12-05T22:39:58Z (`SPEC.md`); inside `work/` (this file aside), 22:40:22Z (`UPSTREAM-FACTS.md`). `check.sh` rewrote the engine vector files during its run with unchanged content (mtime only; the content hashes above did not change).
+- Verifier runs: 2026-12-05T22:41:01Z to 22:46:18Z (the last is row 5, repeated so that its log records the id list). All times UTC.
+
+All runs used `set -o pipefail`. Logs are in `work/CSK-003/logs/` (git-ignored); each starts with its start time, HEAD and command and ends with its exit code. No new target directory was created.
+
+| # | Command (run with set -o pipefail) | Exit | Start (UTC) | Log |
+|---|---|---|---|---|
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (13 files OK) | 22:41:01 | `lock-S7f.log` |
+| 2 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("all checks passed"; workspace tests inside it: 188 passed, 0 failed, 7 ignored) | 22:41:01 | `check-S7f.log` |
+| 3 | `cargo test --offline --workspace` | 0 (188 passed, 0 failed, 7 ignored) | 22:41:56 | `test-S7f.log` |
+| 4 | `cargo test --offline -p sik-zkd-cli --test fetch_forgery_script -- --include-ignored` | 0 (10 passed, 0 failed, 0 ignored) | 22:42:27 | `fetch-tests-S7f.log` |
+| 5 | `cargo run -q -p sik-zkd-cli -- pins check`, then a listing of the active ids | 0 ("adapters agree with pins/zk-diff-harness/verifiers.json") | 22:46:18 | `pins-check-S7f.log` |
+| 6 | `git diff --quiet -- Cargo.lock`; also against HEAD with `adapters` | 0 (unchanged) | 22:42:40 | `cargo-lock-S7f.log` |
+| 7 | `fetch-forgery.sh --cache <new scratch dir>` (real network, no `--source`) | 0 (3 of 3 SHA-256 match) | 22:42:47 | `fetch-net-S7f.log` |
+| 8 | Tampered copy: one control run, then one run per file with one bit flipped, each with `--source` and `--cache` in scratch | control 0; proof 1; public_inputs 1; vk 1 | 22:42:52 | `fetch-tamper-S7f.log` |
+| 9 | `bash scripts/zk-diff-harness/fetch-forgery.sh` (the contract's command as written; all three already cached, so no download) | 0 | 22:45:20 | `fetch-default-S7f.log` |
+| 10 | `CARGO_NET_OFFLINE=true bash scripts/zk-diff-harness/build-adapters.sh --check` | 0 (4 adapters) | 22:43:13 | `build-adapters-check-S7f.log` |
+| 11 | `EVIDENCE_NOTICE` and `G_ZK_STATUS` extracted and `cmp`'d with HEAD; `git diff HEAD -- reports` | 0 (identical; `reports/` unchanged) | 22:43:22 | `notice-S7f.log` |
+| 12 | `cargo audit --no-fetch --stale` on the 4 adapter lockfiles | **1** (see below) | 22:43:18 | `audit-S7f.log` |
+| 13 | Local git reads in cargo's git database for `UPSTREAM-FACTS.md` and SPEC 2.4, including `merge-base --is-ancestor d9de33cf 5c0329ce` | 0 | 22:43:13 | `upstream-facts-recheck-S7f.log` |
+| 14 | Commit message of `2b6a8eb9` and the test function name in it | 0 | 22:44:38 | `commit-msg-S7f.log` |
+| 15 | Extra: the R1 tests against three mutants of the final script (scratch copies; a SHA-256 comparison removed) | wrapper 0; each mutant's `cargo test` 101 | 22:43:39 | `mutant-S7f.log` |
+| 16 | Extra: stale temp file in the cache, `CDPATH=.`, relative invocation | 0 | 22:44:36 | `r9-adhoc-S7f.log` |
+| 17 | Extra: made-up bytes in a scratch kit root: a pinned file named `.fetch-forgery.*` (re-review N1); a directory at a pinned path (N4) | 0 (N1: all three files present; N4: script exit 1, directory kept) | 22:44:36 | `n1-adhoc-S7f.log` |
+| 18 | `git status --porcelain` plus a scan for fetched bytes in the repo | 0 | 22:44:37 | `status-after-S7f.log` |
+| 19 | `sha256sum -c` again; `git diff --quiet -- Cargo.lock` | 0 | 22:44:53 | `lock-after-S7f.log` |
+| 20 | Scan of the session scratchpad for files with a pinned SHA-256, after the Verifier removed its own copies of this run | 0 ("none") | 22:45:21 | `scratch-scan-S7f.log` |
+
+### Test counts (row 3)
+- Engine (`sik-ce-*`): 45 passed.
+- Harness (`sik-zkd-*`): 143 passed, 7 ignored.
+- Total 188 passed, 0 failed, 7 ignored.
+- New with S7 and run by default: `forgery_pins` 7, `fetch_forgery_script` 5, `fetch_forgery_scratch_kit` 10.
+- Ignored in rows 2 and 3:
+  - `fetch_forgery_script`: `..._genuine_copy_exits_0`, `..._one_missing_file_exits_1`, `..._swapped_files_exit_1`, `..._tampered_cache_is_rechecked`, `..._tampered_copy_exits_1_and_is_never_left_usable` (need the genuine artefact). All 5 passed in row 4.
+  - `zkd-driver` `tests/native.rs`: `native_all_prove_and_verify_both_flavours`, `native_all_vks_reproduce_the_committed_keys` (need NARGO, BB and the OZ checkout). **Not run.**
+- Row 4 took its genuine bytes from the repo's default cache (`.cache/.../forgery/forged/`, written by an earlier Verifier fetch with an earlier version of the script); the test checks each against the pinned SHA-256 before use.
+- `pins check` (row 5): the pins file lists 4 active ids (`nethermind_main`, `nethermind_pr38`, `nethermind_pr38_vulnerable`, `perch_zk`).
+
+### Network fetch and tamper check (rows 7 to 9, 18, 20)
+- Run under approvals A2 and A3 as recorded in `CONTRACT.md`. The script printed three source URLs, all `https://raw.githubusercontent.com/indextree/rs-soroban-ultrahonk/5c0329ce09da3ff72efc86c5b3b6599d7ae4745a/forgery/forged/{proof,public_inputs,vk}`. No separate network capture was made.
+- SHA-256 of the three downloaded files (full values in the log): proof `23663f19...96c5`, public_inputs `9267d3db...6ed2`, vk `d3acde72...7fc1`, equal to the pins.
+- Tamper: in each case the script exited 1, named the failing path, the tampered hash was not in that scratch cache, and the two good files were placed. The final message is "one or more pinned files could not be placed and verified (see the messages above); do not use this cache until a run exits 0".
+- Repo scan (row 18): none of 239 tracked or untracked-unignored files has a pinned SHA-256; the three pinned git blob ids are absent from this repository's object database; no match among files of the three exact sizes outside `.cache` (`.git` and `node_modules` skipped); the 6 files under `.cache` are ignored and none is tracked. The 6 are two copies in two layouts (`forgery/forged/` and `forged/`, REVIEW-S7 R13).
+- The commands run hashed and copied the artefact bytes; none of them executes or verifies them.
+
+### `cargo audit` (row 12)
+Exit 1 on all four adapter lockfiles: RUSTSEC-2026-0387 (`crypto-bigint` 0.5.5, vulnerability), RUSTSEC-2024-0436 (`paste`, unmaintained), `pin-project-lite` 0.2.17 yanked. `Cargo.lock` and `adapters/` are unchanged against HEAD (row 6). The advisory database was not refreshed.
+
+### Red runs (before implementation); read from the logs, not re-run
+S7 (`red-S7.log`, started 2026-12-04T09:15:27Z, SHA-256 `155bb779...3e00`):
+- `forgery_pins`: 0 passed, 7 failed (exit 101): the pins file did not exist, and SPEC 2.4 "demonstrated against" was still PROVISIONAL.
+- `fetch_forgery_script --include-ignored`: 0 passed, 10 failed (exit 101): the script did not exist. Default run: 5 failed, 5 ignored.
+- The targets compiled; the failures are assertion panics. The two test-file hashes in the log equal `tests.lock`.
+- The log's "Test validation" block (a throwaway reference script passes; weakened variants fail) has **no recorded command output**. It is a statement, not a run on record.
+
+S7 fix round (`red-S7fix.log`, 2026-12-05T22:04:54Z, SHA-256 `f13e8cbd...781a`):
+- `fetch_forgery_scratch_kit` against the script before the fix (SHA-256 `2222fa37...78ed`): 7 passed, 3 failed (exit 101).
+- Failed: `r4_symlinked_directory_below_cache_root_exit_1`, `r5_symlink_at_pinned_path_is_replaced_by_a_verified_file`, `r5_symlink_at_pinned_path_is_not_accepted_as_cached` (symlinks followed or accepted). The target compiled.
+- Passed at red: the R1, R2, R3 tests and `r4_cache_root_through_a_symlink_is_allowed`. They are added coverage, not evidence of a fix.
+- The log does not record the hash of the new test file. Its mtime (22:04:42Z) is before the red start and its hash is in `tests.lock`.
+- The 3 red tests pass in rows 2 and 3.
+
+`tests.lock`: the diff against HEAD adds 3 lines and changes none.
+
+### Reviews and claims audit: what is on record
+- `REVIEW-S7.md` holds the S7 spec and security reviews and, appended, the fix-round re-review. That re-review is labelled **security** only; no spec re-review of the fix round is recorded.
+- `REVIEW-claims.md` holds the claims audit (K1 to K8). It records the Lead handling K2, K3, K5, K6 and K8. It records no disposition for K1 or K4. K7 is handled by this rewrite.
+- Both files were last saved 2026-12-05T22:35:26Z. The script (22:37:26Z), the pins file (22:37:05Z), `SPEC.md` (22:39:58Z) and `UPSTREAM-FACTS.md` (22:40:22Z) were edited after that. **Those edits were not re-reviewed and not re-audited.**
+- K7 names no sentences. In this rewrite the Verifier removed or narrowed: statements with no recorded run (that nothing fetched was printed or opened, that scratch copies were removed), "the log shows exactly three requests" (it shows what the script printed), the unrecorded verifier count, and the earlier tree's runs.
+
+### Hand-off claims compared with runs
+There is no separate Implementer hand-off file.
+
+| Claim | Recorded run | Result |
+|---|---|---|
+| `forgery_pins` 7 passed, `fetch_forgery_script` 10 passed with ignored, `tests.lock` OK | rows 1, 3, 4 | matches |
+| REVIEW-S7 re-review: "10 + 5 passed (5 ignored)" | row 3 | counts match on this tree; the reviewer's own run is not on record |
+| R1 to R3 tests added; the R1 tests fail without the SHA-256 check | rows 3, 15 | matches for the three mutants |
+| R4, R5 fixed | `red-S7fix.log`, rows 2 and 3 | the three formerly red tests pass |
+| R8: `curl -q`, timeouts, no redirects | none beyond row 7 | present in the code as read; **no run covers a redirect, non-200 reply, timeout, size cap or curlrc** |
+| R9: stale temp files removed, `CDPATH` handled; N1, N4 fixed | rows 16, 17 | current behaviour as claimed in those cases; **no locked test**, and not run against the earlier script |
+| SPEC 2.4 and `UPSTREAM-FACTS.md` git facts: three blobs, only `2b6a8eb9` in the path history, parent of `d9de33cf`, `f52bb4eb` subject, ancestry, 57 files, source diff stat, `REPORT.md` and `FORGERY.md` hashes, `REPORT.md` names `de1dfa7` | row 13 | matches; no path under `forgery/` is changed by `f52bb4eb` |
+| Upstream's commit message says `UltraHonkVerifier::verify` accepts the proof and that `forgery_test` asserts it; test `forged_zk_proof_verifies` | row 14 | the message and function name match; the test was not run |
+| `FORGERY.md` "names no hash"; the listed tail of `f52bb4eb`'s files | none | **not checked** by the Verifier |
+| Test author's S7 validation against a reference script | none | **unbacked** |
+
+### Findings for the Lead (no code or test changed)
+1. **Review and audit do not cover the final tree.** The edits listed above came after them, and the fix round has no recorded spec re-review. ENGINEERING section 5 asks for both reviews closed and a clean claims audit.
+2. **SPEC 2.4 and `UPSTREAM-FACTS.md` disagree about `f52bb4eb`.** SPEC 2.4 says "The commit's file list was not recorded", and so does one bullet of the addendum; a later bullet of the same addendum records the file count (57) and part of the list.
+3. **AC8's later grep will hit locked test files.** `git grep --untracked` finds the artefact SHA-256 values in `crates/zkd-cli/tests/fetch_forgery_script.rs` and `crates/zkd-core/tests/forgery_pins.rs`, which AC8 does not list as allowed places. Needs a contract clarification before S8c.
+
+### Not run, and why
+- Full adapter build and probe Wasm SHA-256s (`build-adapters.sh` without `--check`): `adapters/` is unchanged, and the disk is nearly full (7.4 GB free).
+- `"$BB" --version`, `zkd circuits reproduce-vks`, `cargo test -p sik-zkd-driver -- --ignored`: need the toolchain, OZ checkout and CRS (D4, step S11). The patched profile moved to M3b.
+- `zkd run`, `jq '.regressions'`: the regression family does not exist yet (S8a, S8b); runs are S11. **Nothing has verified the artefact against any verifier.**
+- `zkd forgery replay --private`: the command does not exist yet (S8c).
+- `zkd forgery fetch` (SPEC section 9): not implemented and no step owns it (R10).
+- `cargo mutants`: step S12.
+- The 2026-11-08 sha256 manifest before and after, as an S10/S11 step: only `git diff HEAD -- reports` was checked.
+- `scripts/check-claims.sh` does not exist; the Verifier did not repeat the claims audit.
+- A real network download into the repo's default cache with the final script: row 7 downloaded into scratch, row 9 only re-hashed cached files.
+- Network failure paths of the script (404, redirect, timeout, oversize, TLS failure): no server to provoke them and no test seam.
+- macOS or BSD tools; a clean checkout; a second machine; CI.
+- Upstream licence re-read; the state of the fork on GitHub beyond the three downloads.
+- The red runs and the reviews were not repeated.
+
+### What a green result here does not establish
+- Anything about any verifier. No proof was verified. This is no soundness, zero-knowledge, audit or "no forgery found" evidence. G-ZK stays closed.
+- That the pinned bytes are a forgery, or accepted by `de1dfa75`. That they are upstream's forged proof rests on upstream's statements; acceptance is left to S11.
+- That the pins are right in themselves. A SHA-256 match shows the bytes served at that rev today equal the recorded values, not what they contain.
+- That the fetch will keep working: one download on one day. The upstream PR is closed and the fork can change or disappear.
+- That the script is safe against a hostile local user. `--source` has no size cap, `--cache` accepts a tracked folder, deep JSON gives a traceback (R12), and concurrent changes to the cache are not handled or tested (N2).
+- That the pins cannot be changed: the script trusts the committed `forgeries.json`.
+- That later Rust code reads `forgeries.json` as strictly, hands verifiers the same bytes that were hashed (R11), or fails on a missing cached file (N1b). All carried to S8b.
+- That the kit as a whole never reads or runs upstream's forging material. Cargo's git checkout holds it; the byte scan looks only for the three pinned files, and the rest of SPEC 2.4's statement rests on review.
+- That curl flags, the status check, stale cleanup, `CDPATH` handling and the owner/rev/repo parser rules are protected against regression: no locked test (N5).
+- That the mutation check is complete: three hand-made mutants of the two hash comparisons only.
+- That the ticket is complete: S2 and S7 have sections here; S8a to S12 remain. The ticket is not marked done.

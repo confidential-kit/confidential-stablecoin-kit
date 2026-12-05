@@ -1,0 +1,32 @@
+{
+  "schema": "zkd-pins-forgeries/1",
+  "checked_on": "2026-12-04",
+  "note": "Published third-party forgery artefacts, pinned for byte-for-byte replay as regression cases only (replay not implemented yet: CSK-003 S8b, S8c; C18, CSK-003 A2; SPEC section 2.4 and 5a). Only repo, rev, paths and SHA-256 are committed; the bytes are fetched on demand into .cache/zk-diff-harness/forgeries/ by scripts/zk-diff-harness/fetch-forgery.sh (D2). The bytes MUST be used only after every SHA-256 matches (I7); they MUST NOT be committed, republished or submitted to any network. Repo, rev and paths were read with gh api on 2026-12-01; SHA-256 values were computed on that date from the files fetched that way (work/CSK-003/UPSTREAM-FACTS.md). demonstrated_against was read from the fetched upstream source on 2026-12-04 (S7 addendum of the same file).",
+  "artefacts": [
+    {
+      "id": "pr38_libra_forged",
+      "repo": "https://github.com/indextree/rs-soroban-ultrahonk",
+      "rev": "5c0329ce09da3ff72efc86c5b3b6599d7ae4745a",
+      "demonstrated_against": "2b6a8eb9fb4b1ac2f90927b355f55263d2f5f334",
+      "publish_verdicts_for": ["nethermind_pr38_vulnerable", "nethermind_pr38"],
+      "note": "Upstream describes this as a forged proof of x = y = 2 against assert(x != y), its own test circuit, in the stock bb 0.87.0 ZK format, accepted by the pre-fix verifier and rejected by the fixed verifier; not verified by us. demonstrated_against is the feat/zk-fragile head (the parent of the fix d9de33cf), the commit that added these files and tests/forgery_test.rs; upstream's commit message says UltraHonkVerifier::verify accepts the proof and that the test asserts it; we have not run it. Verdicts may be published only for the two PR #38 verifier pins in publish_verdicts_for; every other verifier is private-first (SPEC 5a).",
+      "files": [
+        {
+          "role": "proof",
+          "path": "forgery/forged/proof",
+          "sha256": "23663f19d37c1249eaa88f47d68eba47a4b63d63023dcc01108aa85295e396c5"
+        },
+        {
+          "role": "public_inputs",
+          "path": "forgery/forged/public_inputs",
+          "sha256": "9267d3dbed802941483f1afa2a6bc68de5f653128aca9bf1461c5d0a3ad36ed2"
+        },
+        {
+          "role": "vk",
+          "path": "forgery/forged/vk",
+          "sha256": "d3acde72ad737231493bb6c2d6aab351184a9a16f8d88c799b02edf4b1927fc1"
+        }
+      ]
+    }
+  ]
+}

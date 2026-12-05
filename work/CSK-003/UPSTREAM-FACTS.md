@@ -50,3 +50,25 @@ Read from the fetched source at `5c0329ce` (cargo git checkout; `verifier.rs`). 
 - `verify` and `verify_with_flavor` no longer take `&Env` (lines 176, 190).
 - `VkLoadError` has a new variant `InvalidPoint` (line 46). The probe maps it to the existing reject code 3.
 - Proof lengths unchanged: 14,592 and 16,224 bytes (compile-time asserts pass).
+
+## Addendum, 2026-12-04 (S7): commit upstream says accepts the forgery (not run by us)
+**`2b6a8eb9fb4b1ac2f90927b355f55263d2f5f334`** (branch `feat/zk-fragile` head, 2026-11-17).
+- `git show --stat 2b6a8eb9` on the fetched source: this commit adds `forgery/forged/{proof,public_inputs,vk}` and `tests/forgery_test.rs`; its message says the proof "UltraHonkVerifier::verify accepts" and that `forgery_test` asserts it.
+- `forgery_test.rs` at that commit has `forged_zk_proof_verifies`. We did not run it.
+- It is the parent of the fix `d9de33cf`.
+- `FORGERY.md` (SHA-256 `b132c2475c5021f60f25a64ec23fd2ad6d35410134b8ee535e113631b74c66b3`, read 2026-12-04) says only "the pre-fix verifier" and names no hash.
+- `REPORT.md` says it was "written against commit `de1dfa7`" (analysis of the flaw). Upstream does not record the forged bytes being run on `de1dfa75`; the verifier source differs between the two commits. CSK-003 S11 is planned to measure it (not run yet).
+
+### Commands and outputs for the S7 addendum (added 2026-12-05 after review finding R7)
+Run in `~/.cargo/git/db/rs-soroban-ultrahonk-8ab176c87b0f80ab` (local git, no network). `P` = `forgery/forged/proof forgery/forged/public_inputs forgery/forged/vk`.
+- `git ls-tree 2b6a8eb9 -- $P` and `git ls-tree 5c0329ce -- $P`: same three blobs at both, `837fb14dbbc798c8794a20bb1443b5d049b0a249`, `b68c955e77b24202666880f3d0066ec7b9dce152`, `cecd0a8cbf8e8479aef0287d84fa922d7aefbbcc`.
+- `git log --format='%H %cs %s' 5c0329ce -- $P`: one line, `2b6a8eb9fb4b1ac2f90927b355f55263d2f5f334 2026-11-17 test(forgery): add Libra forgery artifacts and tests`.
+- `git rev-parse 'd9de33cf^'`: `2b6a8eb9fb4b1ac2f90927b355f55263d2f5f334`.
+- `git log -1 --format='%H %cs %s' f52bb4eb`: `f52bb4eb3dddca3ce5fce3257ea4a30b85f8a879 2026-11-17 build(circuits): commit ZK fixtures from the boundary-patched prover`. So the S0 label "forgery fixtures" is not supported by the subject line, which says ZK fixtures from the boundary-patched prover. We infer these are not the forged files [I]; this commit's file list was not recorded.
+- `FORGERY.md` is at the repository root. `git show <rev>:FORGERY.md | sha256sum`: `b132c2475c5021f60f25a64ec23fd2ad6d35410134b8ee535e113631b74c66b3` at `5c0329ce` (the hash quoted above), `59d68728ab028529afc904cc9f4cf277cc70bc9abeff7f223909dc1305276b40` at `2b6a8eb9`.
+- `git diff --stat de1dfa75 2b6a8eb9 -- '*.rs' ':!tests'`: 18 files changed, 1191 insertions, 314 deletions, including `crates/ultrahonk-soroban-verifier/src/{verifier,shplemini,sumcheck,transcript}.rs`. (The `:!tests` pathspec did not exclude the nested test folders.)
+- `git show 2b6a8eb9:REPORT.md` (SHA-256 `ad1f649ddd1ff157fe8a5ad5baedbca639461fd680c9598c34e5e34f3e29592d`), line 6: "**Commit** | `de1dfa7` (branch `feat/zk`)". At `5c0329ce` (SHA-256 `a74698edaa699699bc4990f96edb049e1f750490eb74dda2d199a20dea783614`), line 12: "written against commit `de1dfa7`." `de1dfa75` has no `REPORT.md`.
+- `FORGERY.md` "names no hash" refers to the copy at `5c0329ce`.
+- Correction to the 2026-12-01 "Not fetched" note: not fetched into the harness cache; cargo's git checkout of the verifier dependency contains the upstream tree, forging material included (review finding R6).
+- `git merge-base --is-ancestor f52bb4eb 5c0329ce`: exit 0; `git merge-base --is-ancestor 2b6a8eb9 f52bb4eb`: exit 0. `git show --stat f52bb4eb`: 57 files; the listed tail is `circuits/**/zk/{proof,public_inputs,vk,*_fields.json}` and `circuits/scripts/build_all.sh`. `git log --full-history 5c0329ce -- <the three forged paths>`: only `2b6a8eb9`.
+- "`x = y = 2` against `assert(x != y)`" is upstream's statement (PR #38 comment by indextree, 2026-11-17, as recorded in CONTRACT.md "Upstream facts"); not reproduced by us.

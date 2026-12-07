@@ -4,11 +4,16 @@
 
 use crate::circuit::CircuitId;
 use crate::flavour::ProofFlavour;
+use crate::profile::ProverProfile;
 use crate::verifier::{RejectKind, Verdict, VerifierId};
 use serde::{Deserialize, Serialize};
 
-/// Schema version written into every JSON result.
-pub const MATRIX_SCHEMA_VERSION: &str = "zkd-result-matrix/2";
+/// Schema version written into every JSON result of a run.
+pub const MATRIX_SCHEMA_VERSION: &str = "zkd-result-matrix/3";
+
+/// The historical schema (the 2026-11-08 run). `zkd report` still reads it; a `/2` matrix has no
+/// `prover_profile` and no `regressions` (SPEC 3.4).
+pub const MATRIX_SCHEMA_VERSION_V2: &str = "zkd-result-matrix/2";
 
 /// Kind of test case a cell belongs to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -108,6 +113,52 @@ pub struct WitnessHidingRow {
     pub matches_expectation: bool,
 }
 
+/// One replay of a published regression artefact by one published verifier (SPEC 3.4, 5a).
+/// No `oracle_verdict`: the oracle is not run on regression artefacts. Every field is required
+/// (C10): the nullable ones must be present as an explicit `null`, not left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegressionRow {
+    /// Verifier that saw the artefact.
+    pub verifier: VerifierId,
+    /// Artefact id from `pins/zk-diff-harness/forgeries.json`.
+    pub artefact_id: String,
+    /// SHA-256 of `vk || proof || public_inputs` as presented (same definition as `input_sha256`).
+    pub artefact_sha256: String,
+    /// Pinned upstream commit the artefact was fetched from.
+    pub source_rev: String,
+    /// Expected verdict class (SPEC 3.3 regression expectations): `accept` or `reject`, never
+    /// `none`.
+    #[serde(deserialize_with = "regression_expectation")]
+    pub expected: Expectation,
+    /// Observed verdict.
+    pub verdict: Verdict,
+    /// Reject reason class when rejected.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub reject_kind: Option<RejectKind>,
+    /// Verifier's own message, verbatim.
+    pub detail: String,
+    /// Soroban CPU instructions, if metered.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub cpu_instructions: Option<u64>,
+    /// Soroban memory bytes, if metered.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub memory_bytes: Option<u64>,
+}
+
+/// A regression row's `expected`: `accept` or `reject` only (SPEC 3.3; the schema enum).
+fn regression_expectation<'de, D>(d: D) -> Result<Expectation, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match Expectation::deserialize(d)? {
+        Expectation::None => Err(serde::de::Error::custom(
+            "a regression row expects `accept` or `reject`, not `none`",
+        )),
+        e => Ok(e),
+    }
+}
+
 /// The whole result document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResultMatrix {
@@ -123,19 +174,28 @@ pub struct ResultMatrix {
     pub toolchain: String,
     /// OZ circuits commit the VKs and circuits came from.
     pub circuits_rev: String,
+    /// Prover profile that made the proofs (C15). Required in `/3`, absent in `/2`; `zkd report`
+    /// refuses any other combination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prover_profile: Option<ProverProfile>,
     /// Pinned verifier builds.
     pub verifiers: Vec<VerifierRecord>,
     /// All cells.
     pub cells: Vec<Cell>,
     /// Witness-hiding sanity rows.
     pub witness_hiding: Vec<WitnessHidingRow>,
+    /// Published regression rows. Required in `/3` (`[]` when none), absent in `/2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regressions: Option<Vec<RegressionRow>>,
 }
 
 impl ResultMatrix {
-    /// An empty matrix carrying the mandatory notices.
+    /// An empty matrix carrying the mandatory notices and naming no prover profile. With no
+    /// profile it is a `/2` document (SPEC 3.4), so it cannot be mislabelled with a profile it did
+    /// not use (C15). The results of a run use [`ResultMatrix::for_profile`].
     pub fn new(generated_on: &str, toolchain: &str, circuits_rev: &str) -> Self {
         Self {
-            schema: MATRIX_SCHEMA_VERSION.to_string(),
+            schema: MATRIX_SCHEMA_VERSION_V2.to_string(),
             generated_on: generated_on.to_string(),
             notice: crate::EVIDENCE_NOTICE.to_string(),
             gate_status: crate::G_ZK_STATUS.to_string(),
@@ -144,6 +204,24 @@ impl ResultMatrix {
             verifiers: Vec::new(),
             cells: Vec::new(),
             witness_hiding: Vec::new(),
+            prover_profile: None,
+            regressions: None,
+        }
+    }
+
+    /// An empty `/3` matrix for a run whose proofs were made under `prover_profile`, with no
+    /// regression rows yet.
+    pub fn for_profile(
+        generated_on: &str,
+        toolchain: &str,
+        circuits_rev: &str,
+        prover_profile: ProverProfile,
+    ) -> Self {
+        Self {
+            schema: MATRIX_SCHEMA_VERSION.to_string(),
+            prover_profile: Some(prover_profile),
+            regressions: Some(Vec::new()),
+            ..Self::new(generated_on, toolchain, circuits_rev)
         }
     }
 

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Evidence: CSK-003
 
-Later steps append their own "Step Sn" sections below. This file holds steps S2 and S7. The S2 section describes the tree of its own date, not the current one.
+Later steps append their own "Step Sn" sections below. This file holds four sections: "Step S2", "Step S7 and its fix round", "Step S8a and its fix round" and "Step S8a, fix round 2 (re-verify)". Each section describes the tree of its own date, not the current one.
 
 ## Step S2 (scratch defaults, AC1)
 
@@ -279,3 +279,287 @@ There is no separate Implementer hand-off file.
 - That curl flags, the status check, stale cleanup, `CDPATH` handling and the owner/rev/repo parser rules are protected against regression: no locked test (N5).
 - That the mutation check is complete: three hand-made mutants of the two hash comparisons only.
 - That the ticket is complete: S2 and S7 have sections here; S8a to S12 remain. The ticket is not marked done.
+
+## Step S8a and its fix round (schema /3, AC9)
+
+Written by the Verifier. It describes one tree, the one below. The runs are the `*-S8af.log` files in `work/CSK-003/logs/` (git-ignored). The older `check-S8a.log`, `test-S8a.log`, `lock-S8a.log` and `tree-before-S8a.log` (2026-12-06, about 01:00Z) come from an earlier tree and are not used as evidence here. Their code outside `work/` has the same content hash as this tree (`a5ac9213...45df`); `work/CSK-003/REVIEW-claims.md` changed after them. `red-S8a.log` and `red-S8afix.log` are the Test author's red runs; they are read below, not re-run. The glob `*S8af*` also matches `red-S8afix.log`, which is not a Verifier run. The helper scripts used are copied to `work/CSK-003/logs/s8af-scripts/`. The note at the top of this file ("This file holds steps S2 and S7") predates this section; the Verifier only appended.
+
+### Tree and times
+- HEAD `176067ccd8236c17982a6e3b7b20163a4f1a60a6` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain`, the same before and after the runs:
+```
+ M crates/zkd-cli/src/runcmd.rs
+ M crates/zkd-core/src/matrix.rs
+ M crates/zkd-core/src/profile.rs
+ M crates/zkd-core/src/verifier.rs
+ M crates/zkd-report/src/lib.rs
+ M schemas/zk-diff-harness/result-matrix.schema.json
+ M work/CSK-003/CONTRACT.md
+ M work/CSK-003/REVIEW-claims.md
+ M work/CSK-003/tests.lock
+?? crates/zkd-core/tests/strict_id_parsing.rs
+?? crates/zkd-report/tests/
+?? work/CSK-003/REVIEW-S8a.md
+```
+- Content hash: sha256 over the sorted `sha256sum` list of tracked plus untracked-unignored files, excluding this file: `3e24049be82957d75b2bb45443fb593461f50eeacc9a9ed452ab32a0eca23a53`; excluding all of `work/`: `a5ac9213031795f9befb5f1c888db46f73adbb0f1703e57e0c46ef55dc3845df`. Same values in `tree-before-S8af.log` and `tree-after-S8af.log`, and the per-file hashes of the changed files are identical in both. `EVIDENCE.md` itself was `d39a0033...78b4` before this section was appended.
+- SHA-256 of the changed code and test files:
+
+| File | SHA-256 |
+|---|---|
+| `crates/zkd-cli/src/runcmd.rs` | `725415e977b3805831a44cd7a779366ee15c66b3e4a72b1e8623e767ef2de0a8` |
+| `crates/zkd-core/src/matrix.rs` | `221455b52a1b99f570d00f851b310d8f4b473047c3520236a62938914476927b` |
+| `crates/zkd-core/src/profile.rs` | `31e03e1ed9d8bd069fd43117dfd1a70b15054b739ff645c8de963bdda3595330` |
+| `crates/zkd-core/src/verifier.rs` | `22f3d94122ba6294a482ef1dd828bed0aeb7355b3f73a0ee4f51ba02dbba6b31` |
+| `crates/zkd-report/src/lib.rs` | `1a97c01475df1781163dfd7f381df8e60c50b2ac89339b256e6b6047b1df0ed9` |
+| `schemas/zk-diff-harness/result-matrix.schema.json` | `41562528e350bb63d907d9993074e334aeb227f402b4b6e29f22b8a3f9047143` |
+| `crates/zkd-report/tests/matrix_v3.rs` (locked) | `12768f108c8b824d4dd38b4dbf4d513d7866fcaa48876d5eaccd60f73880687c` |
+| `crates/zkd-report/tests/matrix_v3_refusals.rs` (locked) | `6e0a4a3236fad7d5856e0aae6603c0b6002f94704a385e21eacdbe4b70072afe` |
+| `crates/zkd-core/tests/strict_id_parsing.rs` (locked) | `65d60bc25d786b174ae159003ece034b39f9b8ccb5fa4143b69fe50f8a69a34f` |
+| `work/CSK-003/tests.lock` | `5ed94c97023a94119d9c60d1c584cf2e0a517787252321bdee1c3b20ab74bfc1` |
+
+- Last edit before the runs: outside `work/`, 2026-12-06T00:56:08Z (`crates/zkd-report/src/lib.rs`); inside `work/` (this file aside), 2026-12-06T01:01:19Z (`REVIEW-claims.md`). `check.sh` rewrote the two engine vector files during row 2 (mtime 2026-12-07T13:16:55Z) with unchanged content; the content hashes above did not change.
+- Verifier runs: 2026-12-07T13:15:49Z to 13:21:54Z, then `status-final-S8af.log` after this section was written. All times UTC.
+
+All runs used `set -o pipefail`. Each log starts with its start time, HEAD and command and ends with its exit code.
+
+| # | Command (run with set -o pipefail) | Exit | Start (UTC) | Log |
+|---|---|---|---|---|
+| 0 | Tree identity before the runs (`s8af-scripts/tree.sh`) | 0 | 13:15:49 | `tree-before-S8af.log` |
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (16 files OK) | 13:16:00 | `lock-S8af.log` |
+| 2 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("== all checks passed"; fmt, clippy `-D warnings`, workspace tests 209 passed, 0 failed, 7 ignored; pins check; engine ticket ids, claims, vector regeneration and schema; `cargo check --locked` on 4 adapters) | 13:16:00 | `check-S8af.log` |
+| 3 | `cargo test --offline --workspace` | 0 (209 passed, 0 failed, 7 ignored) | 13:17:05 | `test-S8af.log` |
+| 4a | `cargo test --offline -p sik-zkd-report` (the AC9 check) | 0 (23 passed: 5 in-crate, 11 `matrix_v3`, 7 `matrix_v3_refusals`; 0 failed, 0 ignored) | 13:17:44 | `report-tests-S8af.log` |
+| 4b | `cargo test --offline -p sik-zkd-core --test strict_id_parsing` | 0 (3 passed, 0 failed) | 13:17:48 | `strict-id-S8af.log` |
+| 5 | `cargo run -q -p sik-zkd-cli -- pins check`, then a listing of the active ids | 0 ("pins: adapters agree with pins/zk-diff-harness/verifiers.json"; 4 active ids: `nethermind_main`, `nethermind_pr38`, `nethermind_pr38_vulnerable`, `perch_zk`) | 13:17:56 | `pins-check-S8af.log` |
+| 6 | `git diff --exit-code HEAD -- Cargo.lock`; same for `adapters` and every `Cargo.toml`; sha256 of `Cargo.lock` at HEAD and in the tree | 0 (unchanged; both `c7cb9e31...dbd4a`) | 13:19:39 | `cargo-lock-S8af.log` |
+| 7 | `git diff --exit-code HEAD -- crates/zkd-core/src/lib.rs`; `EVIDENCE_NOTICE` and `G_ZK_STATUS` extracted from HEAD and from the tree and `cmp`'d; `git diff --exit-code HEAD -- reports` | 0 (lib.rs unchanged; extracts identical, both `80cf06ab...7df1`; constants defined only in `zkd-core/src/lib.rs`; `reports/` unchanged) | 13:19:40 | `notice-S8af.log` |
+| 8 | Extra: `zkd report` (not `zkd run`) on the historical `/2` file and on 7 synthetic matrices built from it, output under the session scratchpad | wrapper 0; per-input exits listed below | 13:19:08 | `report-cli-S8af.log` (first attempt with a Verifier input error: `report-cli-attempt1-S8af.log`) |
+| 9 | Extra: the schema file checked as Draft 2020-12 with `jsonschema`, and the row-8 inputs validated against it | 0 | 13:21:33 | `schema-S8af.log` |
+| 10 | `CARGO_NET_OFFLINE=true bash scripts/zk-diff-harness/build-adapters.sh --check` (contract evidence list) | 0 (4 adapters) | 13:20:06 | `build-adapters-check-S8af.log` |
+| 11 | `cargo audit --no-fetch --stale` on the 4 adapter lockfiles (contract "Carried from reviews") | **1** (see below) | 13:20:46 | `audit-S8af.log` |
+| 12 | Extra: `cargo audit --no-fetch --stale --file Cargo.lock` (root) | **1** (see below) | 13:21:06 | `audit-root-S8af.log` |
+| 13 | Tree identity after the runs, plus `git status --porcelain --ignored -- work/` | 0 (identical to row 0 apart from the vector-file mtimes) | 13:21:14 | `tree-after-S8af.log` |
+
+`pins-check-S8af.log` was written twice: the first run (13:17:49Z, exit 0) listed the top-level keys of the pins file instead of the active ids because of a Verifier script error; the log on disk is the second run. Row 9 ran after row 13; it only reads files and wrote nothing outside the scratchpad and its log, and `status-final-S8af.log` repeats the tree check after it.
+
+### Test counts (row 3; row 2's run inside `check.sh` gives the same per-target counts)
+- Engine (`sik-ce-*`): 45 passed (`sik_ce_bench` 1, `sik_ce_client` 15, `sik_ce_contract` 9, `sik_ce_crypto` 17, `sik_ce_testvectors` 3).
+- Harness (`sik-zkd-*`): 164 passed, 7 ignored.
+  - `sik-zkd-cli`: `zkd` unit 9, `fetch_forgery_scratch_kit` 10, `fetch_forgery_script` 5 (5 ignored), `notice` 2, `run_default_verifiers` 4, `scratch_defaults` 4, `vulnerable_control_cli` 5.
+  - `sik-zkd-core`: unit 17, `expectation_table_spec` 3, `forgery_pins` 7, `prover_profile` 9, **`strict_id_parsing` 3 (new)**, `vulnerable_control_id` 6.
+  - `sik-zkd-driver`: unit 20, `native` 0 (2 ignored), `scratch_paths` 3.
+  - `sik-zkd-harness`: unit 23, `vulnerable_control_plan` 2.
+  - `sik-zkd-report`: unit 5, **`matrix_v3` 11 (new)**, **`matrix_v3_refusals` 7 (new)**.
+  - `sik-zkd-verifiers`: unit 9.
+- Total 209 passed, 0 failed, 7 ignored. AC15 floor (81 passed, 0 failed): met. Against S7f (188 passed): +21, exactly the three new test files (3 + 11 + 7); the unit counts of `sik-zkd-core` (17) and `sik-zkd-report` (5) are the same as in `test-S7f.log`.
+- Ignored, not run: `fetch_forgery_script` `..._genuine_copy_exits_0`, `..._one_missing_file_exits_1`, `..._swapped_files_exit_1`, `..._tampered_cache_is_rechecked`, `..._tampered_copy_exits_1_and_is_never_left_usable` (need the genuine artefact; last run in S7f row 4); `zkd-driver` `native.rs` `native_all_prove_and_verify_both_flavours`, `native_all_vks_reproduce_the_committed_keys` (need nargo, bb and the OZ checkout).
+
+### New tests in this step and what each guards
+All three files are in `tests.lock` (diff against HEAD: 3 lines appended, none changed). None of them runs a verifier, an adapter or `zkd run`; they call the library (`serde_json` into `ResultMatrix`, `to_markdown`, `to_json`) and `sha256sum`. Regression-row values are synthetic; `artefact_sha256` is a placeholder (`5a` x 32), not the artefact hash.
+
+`crates/zkd-report/tests/matrix_v3.rs` (S8a, AC9):
+- `..._schema_title_const_and_code_version_are_v3`: schema title, `schema` const and `MATRIX_SCHEMA_VERSION` all say `/3` (C15, C9).
+- `..._schema_required_lists_match_serialised_v3_keys`: every `required` list equals the keys `to_json` writes; the regression row is exactly the 10 SPEC 3.4 fields, closed, no `oracle_verdict` (C9). This is AC9's "schema `required` sync test".
+- `..._schema_prover_profile_is_the_stock_profile_enum`: `prover_profile` enum is `oz`, `nethermind` only (M3b value absent).
+- `..._schema_verifier_enum_is_known_ids_in_every_row_type`: the verifier enum in every row type equals the known ids, including `nethermind_pr38_vulnerable`.
+- `..._v3_round_trips_profile_and_regression_rows`: profile and rows survive `matrix.json` to `report.json` unchanged (C7).
+- `..._v3_header_prover_profile_parses_from_a_string_only` and `..._row_verifier_ids_parse_from_strings_only`: `{"oz":null}` and similar shapes refused in the header and rows (C10).
+- `..._v3_requires_a_regressions_array`: a `/3` file without `regressions` is refused, not read as `[]`.
+- `..._v3_report_names_its_prover_profile`, `..._v3_report_lists_each_regression_row`: `report.md` names the profile and shows one line per row (C15, C7).
+- `..._historical_v2_run_is_unchanged_and_still_renders`: the 2026-11-08 run's four files keep their SHA-256s; its `/2` matrix renders, keeps every value, invents no profile or rows. This is AC9's "`/2` render test".
+
+`crates/zkd-core/tests/strict_id_parsing.rs` (S8a, carried line "parse profile and verifier ids from strings only"):
+- `..._prover_profile_deserialises_from_a_json_string_only`, `..._verifier_id_deserialises_from_a_json_string_only`, `..._ids_from_text_refuse_the_one_key_object_form`: every id against null, bool, number, array, objects and near-miss strings, at the type level, so the adapter `info.verifier` and pins paths are covered too (C10, C15).
+
+`crates/zkd-report/tests/matrix_v3_refusals.rs` (fix round, REVIEW-S8a A1 to A4):
+- `..._a1_regression_row_strings_cannot_change_report_md_structure` (A1): payloads in `artefact_id`, `artefact_sha256`, `source_rev`, `detail` (LF, CRLF, CR, heading, list, quote, rule, `|`, `<!--`, backticks) do not add lines, cells, comments or code-span changes to `report.md`; `report.json` keeps the value (C10, C7).
+- `..._a2_regression_row_expected_none_is_refused` (A2): `expected: "none"` refused in a row; a cell may still expect `none`.
+- `..._a2_regression_row_missing_a_field_is_refused_explicit_null_is_not` (A2): each of the 10 fields missing is refused, including the nullable three; explicit `null` stays valid and is written back as `null`.
+- `..._a3_empty_regressions_says_no_rows_without_claiming_a_run` (A3): with `regressions: []` the added lines say the file has no rows and use none of "run", "passed", "clean", "found", etc.
+- `..._a4_v2_file_with_v3_only_values_is_refused`, `..._a4_unknown_schema_is_refused`, `..._a4_changed_notice_or_gate_status_is_refused_by_both_renderers` (A4): coverage of refusal branches. These three passed at red (see below), so they are added coverage, not evidence of a fix.
+
+### `zkd report` on real and synthetic files (rows 8, 9)
+Inputs are made by `s8af-scripts/mk_inputs.py` from `reports/zk-diff-harness/latest/matrix.json`; outputs go to the session scratchpad. Nothing was written under `reports/` (`git status --porcelain -- reports` empty).
+
+| Input | `zkd report` exit | What the output shows | Schema (row 9) |
+|---|---|---|---|
+| historical `/2` file | 0 | `report.json` byte-identical to the committed `report.json`; `report.md` differs from the committed one in 5 lines (it was made by older code), says "Prover profile: not recorded (a `zkd-result-matrix/2` file predates prover profiles)" and "No regression rows: a `zkd-result-matrix/2` file predates the regression family." | invalid against `/3` (no `/2` schema is kept; expected) |
+| `/3`, profile `oz`, 2 rows, one `detail` holding a newline, `# `, `|`, `<!--` and a backtick | 0 | profile line "`oz`"; each row on one table line; the detail is rendered with `\#`, `\|`, `\<\!--` and an escaped backtick; no line starts with `# INJHEAD`; `report.json` keeps the detail unchanged | valid |
+| `/3` with `regressions: []` | 0 | "This matrix file has no regression rows." | valid |
+| row with `expected: "none"` | 1 | "a regression row expects `accept` or `reject`, not `none`" | invalid |
+| row without `memory_bytes` | 1 | "missing field `memory_bytes`" | invalid |
+| `schema: zkd-result-matrix/9` | 1 | "invalid input: unknown schema zkd-result-matrix/9" | invalid |
+| `/2` with `regressions: []` | 1 | "invalid input: zkd-result-matrix/2: has no prover_profile or regressions" | invalid |
+| `/3`, a violating cell whose `detail` is `A14X` + newline + `# A14HEAD` | 0 | **the Violations table line breaks and `report.md` gains the line `# A14HEAD \|`** (REVIEW-S8a A14, owned by S10) | valid |
+
+The first attempt (`report-cli-attempt1-S8af.log`) used `"InvalidInput"` and `"Other"` for `reject_kind`; the reader refused them ("unknown variant ... expected one of `vk_load`, `invalid_input`, ..."). That was the Verifier's input error, corrected to snake case in the second run.
+
+### `cargo audit` (rows 11, 12)
+Exit 1 on all four adapter lockfiles and on the root `Cargo.lock`. All lockfiles are unchanged against HEAD (row 6). The local advisory database was refreshed since S7f by something other than this Verifier (git head `c3bc49d6`, 2026-12-07T10:18:22+01:00; 1,626 advisories); the Verifier used `--no-fetch`. Found in each of the five lockfiles:
+- vulnerabilities (5): RUSTSEC-2026-0387 `crypto-bigint` 0.5.5 (timing); RUSTSEC-2026-0620 `curve25519-dalek` 4.1.3 and 5.0.0 (AVX-512 scalar multiplication bug); RUSTSEC-2026-0649 and RUSTSEC-2026-0650 `serde_json` 1.0.154 ("Deserializing RawValue from Map skips JSON validation"; "Parsing Value from untrusted input can overflow stack");
+- warnings: `chrono` 0.4.45 and `paste` 1.0.15 unmaintained; `heapless` 0.8.0 unsound (RUSTSEC-2026-0574 to 0582); `pin-project-lite` 0.2.17 yanked.
+
+S7f recorded only `crypto-bigint`, `paste` and the yank. The new entries come from the database refresh, not from this step. The root `serde_json` is the parser `zkd report` uses on matrix files.
+
+### Red runs (before implementation); read from the logs, not re-run
+S8a (`red-S8a.log`, started 2026-12-05T23:30:31Z, SHA-256 `d95e26e2...7ae3`):
+- `cargo test -p sik-zkd-report`: in-crate 5 passed; `matrix_v3` 0 passed, 11 failed (exit 101). `strict_id_parsing`: 0 passed, 3 failed (exit 101).
+- The targets compiled; the failures are assertion panics (for example "schema title, left: `zkd-result-matrix/2`").
+- The log records no SHA-256 of the two test files; their hashes are in `tests.lock`.
+- The log's clippy section says its output was "copied from a run on the same, already formatted files about one minute before this log was rewritten". That section is a copy, not a run recorded in place.
+
+Fix round (`red-S8afix.log`, started 2026-12-06T00:42:53Z, SHA-256 `fdd21b7b...057a`):
+- Records the new file's SHA-256 `6e0a4a32...afe`, equal to `tests.lock`. fmt and clippy exit 0.
+- In-crate 5 and `matrix_v3` 11 passed (on the pre-fix S8a code). `matrix_v3_refusals`: 3 passed, 4 failed. Failed: A1, both A2 tests, A3 (assertion panics; for example a `\|` payload adding a twelfth table cell, `<!--` left unescaped). Passed at red: the three A4 tests.
+- All 7 pass in rows 2, 3 and 4a.
+
+### Reviews and claims audit: what is on record
+- `REVIEW-S8a.md` (Lead's condensed record of the spec and security reviews, saved 2026-12-06T00:59:35Z) ends: "The fix-round code was not re-reviewed by a fresh reviewer."
+- `REVIEW-claims.md` holds an S8a claims audit (C1 to C7), all deferred to S8b, S9 or S10. It says no tests were run by the auditor.
+
+### Hand-off claims compared with runs
+There is no separate Implementer hand-off file. The claims are taken from the Lead's request, `REVIEW-S8a.md` and the code comments.
+
+| Claim | Recorded run | Result |
+|---|---|---|
+| Schema moves to `zkd-result-matrix/3` with `prover_profile` and `regressions[]` rows; required lists match the serialised keys | rows 3, 4a (`matrix_v3` schema tests), 9 | matches |
+| `zkd report` still renders the historical `/2` file (AC9) | 4a (`..._historical_v2_...`), 8 | matches; the CLI's `report.json` equals the committed one; `report.md` differs in 5 lines from the committed one made by older code |
+| `zkd report` reads `/3` | 4a, 8 | matches |
+| Ids parse from strings only (`{"oz":null}` refused) | 4a, 4b | matches for `ProverProfile` and `VerifierId`; other enums are A10, not claimed |
+| A1: regression row strings escaped in `report.md` | 4a (a1), 8 | matches for the tested payloads |
+| A2: `expected` refuses `none`; rows need `reject_kind`, `cpu_instructions`, `memory_bytes`; explicit `null` accepted | 4a (two a2 tests), 8, 9 | matches |
+| A3: empty-regressions wording | 4a (a3), 8 | matches ("This matrix file has no regression rows.") |
+| A4: rejection tests for the `/2` refusal branch, unknown schema, changed notice or gate status | 4a (three a4 tests), 8 | tests exist and pass; they passed at red too |
+| Only one constructor line in the unlocked in-crate `schema_sync` test changed, no assertion weakened | `git diff HEAD -- crates/zkd-report/src/lib.rs` (read, hunk `@@ -514 +628,6`) | matches: `ResultMatrix::new(...)` became `ResultMatrix::for_profile(..., ProverProfile::Oz)`; `new` now builds a `/2` document, so the change is needed for a `/3` sync check. `schema_sync` no longer exercises a `/2` document; `matrix_v3` covers `/2` rendering |
+| `tests.lock` grows by 3 lines, none changed | `git diff HEAD -- work/CSK-003/tests.lock`, row 1 | matches |
+| `EVIDENCE_NOTICE`, `G_ZK_STATUS`, `reports/`, root `Cargo.lock` unchanged | rows 6, 7 | matches |
+| A14 (fix-round implementer): the same injection exists in the Violations table | row 8 | **confirmed**: a cell `detail` with a newline produces a heading line in `report.md` |
+| A15: a backslash in a code-span field shows doubled on GitHub; `report.json` keeps the exact value | 4a (a1 checks `report.json`) | `report.json` part matches; GitHub rendering **not checked** |
+| A5: `runcmd.rs` profile wiring is correct as read | none | **unbacked by any run**: no test covers it and `zkd run` is forbidden before S9 |
+| REVIEW-S8a "No scope breach found" | none | not re-checked by the Verifier beyond the file list above |
+
+### Findings for the Lead (no code or test changed)
+1. **The fix round has no fresh review** (`REVIEW-S8a.md`, last line). ENGINEERING section 5 asks for both reviews closed. The claims audit lists 7 open items, none fixed in S8a.
+2. **A14 is real on this tree** (row 8): a cell `detail` containing a newline breaks the Violations table and adds a Markdown heading to `report.md`. Owned by S10 per `REVIEW-S8a.md`; it matters as soon as any adapter `detail` reaches a report.
+3. **New advisories against unchanged lockfiles** (rows 11, 12): `serde_json` 1.0.154 (RUSTSEC-2026-0649, -0650) in the root lockfile used by `zkd report`, and `curve25519-dalek` (RUSTSEC-2026-0620) in the root and adapter lockfiles. Not introduced by S8a; a dependency change needs a contract line and the user's approval (ENGINEERING section 7).
+4. **Carried line "S8a / S10: the verifier record carries its pins `role`, the report renders it"**: the S8a diff adds no `role` field (no added line containing `role` in `git diff HEAD -- crates schemas`). `REVIEW-S8a.md` A9 moves known-vulnerable marking to S10; the contract line still names S8a.
+5. **`schema_sync` no longer exercises a `/2` document** (see the claims table). Not a weakened assertion, but the in-crate test now covers `/3` only.
+6. The historical `/2` file does not validate against the shipped schema (row 9), because only the `/3` schema is kept. Expected under AC9 as written; SPEC 3.4 (A13) still says the file defines `/2`.
+
+### Not run, and why
+- `zkd run` (any profile), `jq '.regressions'` on a run: forbidden before S9 by the contract ("No `zkd run` before S9 lands"); also no writer of regression rows exists yet (S8b).
+- Any verifier adapter against any proof, and the forgery replay (`zkd forgery replay --private`): not part of S8a; the replay command does not exist yet (S8c). **Nothing in this step verified any proof or any artefact.**
+- Anything on the network: not needed; all cargo commands ran offline, and `cargo audit` used `--no-fetch`.
+- `fetch-forgery.sh` and the 5 ignored `fetch_forgery_script` tests: S7 material, unchanged in this step.
+- `"$BB" --version`, `zkd circuits reproduce-vks`, `cargo test -p sik-zkd-driver -- --ignored`: need the toolchain, OZ checkout and CRS (S11); the patched profile moved to M3b.
+- Full adapter builds and probe Wasm SHA-256s: `adapters/` unchanged against HEAD; only `--check` (row 10).
+- `cargo mutants`: step S12.
+- The 2026-11-08 sha256 manifest as a before/after step: only `git diff HEAD -- reports` (row 7) and the hashes in `matrix_v3`.
+- `scripts/check-claims.sh` does not exist; the Verifier did not repeat the claims audit.
+- GitHub rendering of `report.md` (A15).
+- A test of the `runcmd.rs` profile wiring (A5): none exists, and running it needs `zkd run`.
+- Fuzzing the reader (C12, M12), deeply nested JSON against the `serde_json` advisory, and the `budget.rs` overflow (A11).
+- A clean checkout, a second machine, macOS or BSD tools, CI.
+- The red runs and the reviews were not repeated.
+
+### What a green result here does not establish
+- Anything about any verifier, any proof or the PR #38 artefact. No proof was verified. This is no soundness, zero-knowledge, audit or "no forgery found" evidence. G-ZK stays closed.
+- That regression rows are right. No code writes them yet; the rows here are hand-made. A row whose verdict differs from its expectation is not a violation yet (A6, S8b), and its expected value, artefact id, hash and rev are not checked against the pins (S8b).
+- That `report.md` is safe to publish. Only regression-row strings are escaped, and only for the payloads tested; the Violations table and verifier record strings are not (A14, confirmed in row 8). The escaping model in the test is small, not a full Markdown parser; GitHub-specific linking (mentions) is not covered (claims audit C5).
+- That `zkd report` keeps unpublished verifiers out: it renders a row for any verifier (A7, S8b).
+- That the known-vulnerable control is marked or kept out of the counts (A9, S10).
+- That `zkd run` writes a correct `/3` header: the profile wiring in `runcmd.rs` is untested (A5).
+- That all verdict-deciding enums parse strictly: only `ProverProfile` and `VerifierId` are tested; `Verdict`, `Expectation`, `RejectKind`, case, circuit and flavour still accept `{"x":null}` per A10 (not re-checked here).
+- That the reader is robust against hostile files: no fuzzing, and the root `serde_json` has two open advisories (row 12).
+- That the ticket or AC9 as a whole is complete: S8b to S12 remain, and the fix round has no fresh review. The ticket is not marked done.
+
+## Step S8a, fix round 2 (re-verify)
+
+Written by the Verifier. It covers the tree after fix round 2 (REVIEW-S8a B1, B2: the new locked coverage test `crates/zkd-report/tests/matrix_v3_guards.rs`). The runs are the `*-S8ag2.log` files in `work/CSK-003/logs/` (git-ignored); the helper scripts are copied to `work/CSK-003/logs/s8ag2-scripts/`. `guards-S8ag.log` and `guards-mutants-S8ag.log` are the Test author's logs, read below and not counted as Verifier runs. The only edit the Verifier made outside this section is the header line at the top of this file, which used to say it "holds steps S2 and S7"; it now lists the four sections.
+
+### Tree and times
+- HEAD `176067ccd8236c17982a6e3b7b20163a4f1a60a6` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain` was the same before and after the runs. It equals the S8af list plus ` M work/CSK-003/EVIDENCE.md`; the new test file sits inside the already untracked `crates/zkd-report/tests/`.
+- Content hashes (same method as S8af: sha256 over the sorted `sha256sum` list of tracked plus untracked-unignored files):
+
+| Scope | S8af | This run (before and after, identical) |
+|---|---|---|
+| everything except this file | `3e24049b...3a53` | `0ce57c64040e8e5a0f92e0129be364c7c5190e734fd1a9deb1a3edeac8d777e5` |
+| everything outside `work/` | `a5ac9213...45df` | `4ed672e9b9391ad8ee941f250df822407f1617d722eff6d51009bb4c64785991` |
+| outside `work/`, without `crates/zkd-report/tests/matrix_v3_guards.rs` | `a5ac9213...45df` | **`a5ac9213031795f9befb5f1c888db46f73adbb0f1703e57e0c46ef55dc3845df`** (equal) |
+
+- **Production code is unchanged since S8af.** Outside `work/`, the only difference from the S8af tree is the one new file `matrix_v3_guards.rs` (SHA-256 `94db3811a3ca94caa213ff87d248f86316ed8b3368611c4ddd05ea09368db4b4`, equal to its `tests.lock` line). The per-file hashes of the six changed code and schema files and of the three earlier S8a test files are the same as in the S8af table.
+- Inside `work/`: `CONTRACT.md` (`a152353f...`) and `REVIEW-claims.md` (`50177956...`) are unchanged since S8af. `tests.lock` is now `0c70bcdf...29b`; its first 16 lines hash to `5ed94c97...fc1`, the S8af file, so the only change is one appended line. `REVIEW-S8a.md` is now `ceb4e966...b61b`; its first 30 lines hash to `16fc45d1...4bd`, the S8af file, so lines 31 to 54 were appended and nothing earlier changed.
+- Last edit before the runs: outside `work/`, 2026-12-07T13:34:30Z (`matrix_v3_guards.rs`); inside `work/` (this file aside), 2026-12-07T13:40:43Z (`REVIEW-S8a.md`). `check.sh` rewrote the two engine vector files during row 2 (mtime 13:42:46Z) without changing their content; the content hashes before and after are equal.
+- Verifier runs: 2026-12-07T13:41:20Z to 13:47:13Z. All times UTC.
+
+All runs used `set -o pipefail`. Each log starts with its start time, HEAD and command and ends with its exit code.
+
+| # | Command (run with set -o pipefail) | Exit | Start (UTC) | Log |
+|---|---|---|---|---|
+| 0 | Tree identity before the runs (`s8ag2-scripts/tree.sh`) | 0 | 13:41:20 | `tree-before-S8ag2.log` |
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (17 of 17 lines OK) | 13:41:26 | `lock-S8ag2.log` |
+| 2 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("== all checks passed"; TypeScript typecheck and 0 node tests; `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` 224 passed, 0 failed, 7 ignored; pins check; engine ticket ids, claims, vector regeneration and schema; `cargo check` on the 4 adapters) | 13:41:26 | `check-S8ag2.log` |
+| 3 | `cargo test --offline --workspace` | 0 (224 passed, 0 failed, 7 ignored) | 13:42:58 | `test-S8ag2.log` |
+| 4 | `cargo test --offline -p sik-zkd-report` | 0 (38 passed: 5 in-crate, 11 `matrix_v3`, 15 `matrix_v3_guards`, 7 `matrix_v3_refusals`; 0 failed, 0 ignored) | 13:43:33 | `report-tests-S8ag2.log` |
+| 5 | `cargo run -q -p sik-zkd-cli -- pins check` | 0 ("pins: adapters agree with pins/zk-diff-harness/verifiers.json") | 13:43:36 | `pins-check-S8ag2.log` |
+| 6 | `git diff --exit-code HEAD` on `Cargo.lock`, `adapters/` and every `Cargo.toml`; sha256 of the root and the 4 adapter `Cargo.lock` files at HEAD and in the tree | 0 (all unchanged; root `c7cb9e31...dbd4a`; adapters `88b1ee7b...`, `e8864e22...`, `f5177939...`, `d369fba2...` equal at HEAD and in the tree) | 13:43:51 | `cargo-lock-S8ag2.log` |
+| 7 | `git diff --exit-code HEAD -- crates/zkd-core/src/lib.rs`; `EVIDENCE_NOTICE` and `G_ZK_STATUS` extracted from HEAD and from the tree and `cmp`'d; `git diff --exit-code HEAD -- reports` | 0 (lib.rs unchanged; extracts byte-identical, both `80cf06ab...7df1`; constants defined only in `zkd-core/src/lib.rs`; `reports/` unchanged, `git diff` empty) | 13:43:52 | `notice-S8ag2.log` |
+| 8 | Extra: the Test author's mutation script, copied to `s8ag2-scripts/mutants.sh` (SHA-256 `2e183574...7d11`), run on a fresh scratch copy (`git ls-files -co --exclude-standard`, content hash `0ce57c64...77e5`, equal to the repo) with an empty target dir in the session scratchpad | 0 (see below) | 13:44:16 | `guards-mutants-S8ag2.log` |
+| 9 | Tree identity after the runs, plus `git status --porcelain --ignored -- work/` | 0 (identity lines identical to row 0) | 13:47:13 | `tree-after-S8ag2.log` |
+
+Row 8 ends with `diff -r` of the scratch `crates/` against the repo `crates/`, which printed one line, `Only in crates/ce-contract: test_snapshots`. That directory is git-ignored (`.gitignore:9: **/test_snapshots/`) and was not copied; no source file differs. Nothing in the repo was modified by row 8.
+
+### Test counts (row 3; row 2's run inside `check.sh` gives the same per-target counts)
+- Engine (`sik-ce-*`): 45 passed, unchanged from S8af.
+- Harness (`sik-zkd-*`): 179 passed, 7 ignored. Every per-target count equals S8af's, plus **`sik-zkd-report` `matrix_v3_guards` 15 (new)**.
+- Total 224 passed, 0 failed, 7 ignored: S8af's 209 plus 15, as expected. The 7 ignored are the same as in S8af (5 `fetch_forgery_script`, 2 `zkd-driver` `native`).
+
+### The new tests and the mutation check (row 8)
+`matrix_v3_guards.rs` holds 15 tests: 2 for B1 (`..._b1_regression_row_with_an_extra_key_is_refused`, `..._b1_extra_row_key_is_refused_under_each_stock_profile`), 11 for B2 (`..._b2_detail_escapes_<char>` for `<` `>` `[` `]` `(` `)` `*` `_` `~` `&` and the backtick) and 2 controls (`..._b2_control_plain_detail_round_trips`, `..._b2_control_decoder_reads_escapes`). They call `serde_json` into `ResultMatrix`, `to_markdown` and `to_json` only; no process, adapter, verifier or network. The file header says they are coverage tests, not red tests; they pass on today's code by design.
+
+Verifier's own mutation run (row 8), each mutant applied only to the scratch copy:
+- M0 (no mutant): 15 passed.
+- M1 (delete `#[serde(deny_unknown_fields)]` on `RegressionRow`): exit 101, 13 passed, 2 failed, exactly the two `b1` tests ("not refused (both renderers succeeded)").
+- M2 to M12 (stop escaping one of the 11 characters in `md_text_cell`): each exit 101, 14 passed, 1 failed, exactly the `b2_detail_escapes_<char>` test for that character ("report.md leaves N unescaped '<char>'").
+
+This agrees line by line with the Test author's `guards-mutants-S8ag.log` (13:37:22Z).
+
+### Hand-off claims compared with runs
+The claims come from "Fix round 2" in `REVIEW-S8a.md` and the Lead's request.
+
+| Claim | Recorded run | Result |
+|---|---|---|
+| New locked file `matrix_v3_guards.rs`, 15 tests, they pass | rows 1, 3, 4 | matches (15 passed; hash equals `tests.lock`) |
+| Each of 12 mutants fails exactly its matching test | row 8 (Verifier), `guards-mutants-S8ag.log` (Test author) | matches: M1 fails only the two B1 tests, M2 to M12 each fail only their own B2 test; M0 passes |
+| No production code changed | rows 0, 9 | matches: the hash outside `work/`, without the new test, equals S8af's `a5ac9213...45df` |
+| `tests.lock`: one appended line | row 1; prefix hash | matches (first 16 lines equal the S8af file; line 17 is the new file) |
+| Workspace count S8af 209 plus 15 | rows 2, 3 | matches (224) |
+| "B2 covers `regressions[].detail` only" | read of the test file (`rendered_detail` sets only `regressions[0].detail`) | matches; this is a limit, not a run |
+| "escaped" accepts a backslash escape or a character reference | read of the test file header and `..._control_decoder_reads_escapes` (row 4 passes) | the test is written that way; whether that is the right rule is for the user, as `REVIEW-S8a.md` says |
+| REVIEW-S8a re-reviews: "Both ran `cargo test --offline -p sik-zkd-report -p sik-zkd-core` (pass)"; the security reviewer mutated a scratch copy | none: no log of these runs exists under `work/CSK-003/logs/` | **unbacked by any recorded run**; rows 3 and 4 show the same crates pass now, but that is the Verifier's run, not theirs |
+
+No discrepancy found between the fix-round-2 claims and the runs.
+
+### Findings for the Lead (no code or test changed)
+1. The S8af findings 1 to 6 still apply where the code is the same: A14 (Violations-table injection, S10), B3 to B7 (open, owned by S8b or S10), the `schema_sync` note, the `/2` schema note, and the carried `role` line.
+2. S8af finding 1 (no fresh review of the fix round) is now addressed on paper by the "Fix-round re-reviews (2026-12-07)" section of `REVIEW-S8a.md`, but those reviewers' test runs are not recorded in any log (claims table, last row).
+3. The `cargo audit` result is unchanged from S8af rows 11 and 12 (exit 1; lockfiles unchanged, row 6). The user decided on 2026-12-07 to fix `serde_json` in a separate ticket after CSK-003 (`REVIEW-S8a.md`); not re-run here.
+
+### Not run, and why
+- `cargo audit`: result known from S8af rows 11 and 12 and the user's decision is recorded; the lockfiles are unchanged (row 6). Not re-run, as instructed.
+- `zkd report` on the historical `/2` file and synthetic files, and the `jsonschema` check (S8af rows 8, 9): not re-run; the code and schema are byte-identical to S8af (rows 0, 9).
+- `bash scripts/zk-diff-harness/build-adapters.sh --check` (S8af row 10): not re-run separately; `adapters/` is unchanged and `check.sh` (row 2) ran `cargo check` on all 4 adapters.
+- `cargo test -p sik-zkd-core --test strict_id_parsing` on its own (S8af row 4b): covered inside rows 2 and 3 (3 passed).
+- `zkd run` (any profile), any verifier adapter against any proof, the forgery replay, `fetch-forgery.sh` and its 5 ignored tests: forbidden for this re-verify by the Lead's instructions; `zkd run` is also forbidden before S9 by the contract. **Nothing here verified any proof or any artefact.**
+- Anything on the network: not needed; all cargo commands ran offline.
+- A red run: the new tests are coverage tests that pass on today's code by design; the mutation run (row 8) stands in for showing that they can fail.
+- The toolchain, OZ checkout and CRS checks (`native` tests, `reproduce-vks`), `cargo mutants` (S12), fuzzing (M12), GitHub rendering of `report.md` (A15), a clean checkout, a second machine or CI: same reasons as in the S8af section.
+- The reviews and the claims audit were not repeated.
+
+### What a green result here does not establish
+- Everything listed under "What a green result here does not establish" in the S8af section still holds; the production code is the same.
+- That `report.md` escaping is complete. B2 tests 11 characters in `regressions[].detail` only. The other regression-row strings are covered only by the A1 payloads. The Violations table and the verifier record strings are not escaped (A14). Unicode bidi, zero-width and line-separator characters pass through unchanged (B3). The decoder in the test is a small model, not a Markdown parser.
+- That extra keys are refused everywhere. B1 covers regression rows only; `Cell`, `VerifierRecord`, `WitnessHidingRow` and `ResultMatrix` still accept unknown keys (B4).
+- That the mutation check is exhaustive. It tries 12 hand-picked mutants, not a full mutation run (`cargo mutants` is S12).
+- Anything about any verifier, proof or artefact, or soundness, zero-knowledge or audit status. G-ZK stays closed. The ticket is not marked done.

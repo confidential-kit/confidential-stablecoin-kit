@@ -1,23 +1,26 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/sik/zk-diff-harness/result-matrix.schema.json",
-  "title": "zkd-result-matrix/2",
-  "description": "Output of `zkd run` and input of `zkd report`. Evidence for reviewers, not an audit and not a proof of zero-knowledge.",
+  "title": "zkd-result-matrix/3",
+  "description": "Output of `zkd run` and input of `zkd report`. Evidence for reviewers, not an audit and not a proof of zero-knowledge. `zkd report` also reads the historical `zkd-result-matrix/2` (no prover_profile, no regressions, no nethermind_pr38_vulnerable); this file describes `/3` only.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "generated_on", "notice", "gate_status", "toolchain", "circuits_rev", "verifiers", "cells", "witness_hiding"],
+  "required": ["schema", "generated_on", "notice", "gate_status", "toolchain", "circuits_rev", "prover_profile", "verifiers", "cells", "witness_hiding", "regressions"],
   "properties": {
-    "schema": { "const": "zkd-result-matrix/2" },
+    "schema": { "const": "zkd-result-matrix/3" },
     "generated_on": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "notice": { "type": "string", "minLength": 20, "description": "Must equal sik_zkd_core::EVIDENCE_NOTICE; the report generator refuses anything else." },
     "gate_status": { "type": "string", "pattern": "^G-ZK: " },
     "toolchain": { "type": "string" },
     "circuits_rev": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "prover_profile": { "$ref": "#/$defs/prover_profile" },
     "verifiers": { "type": "array", "items": { "$ref": "#/$defs/verifier_record" } },
     "cells": { "type": "array", "items": { "$ref": "#/$defs/cell" } },
-    "witness_hiding": { "type": "array", "items": { "$ref": "#/$defs/witness_hiding_row" } }
+    "witness_hiding": { "type": "array", "items": { "$ref": "#/$defs/witness_hiding_row" } },
+    "regressions": { "type": "array", "items": { "$ref": "#/$defs/regression_row" } }
   },
   "$defs": {
+    "prover_profile": { "description": "Stock prover profile that made the proofs (SPEC 2.2); a JSON string only.", "enum": ["oz", "nethermind"] },
     "verifier_id": { "enum": ["nethermind_main", "nethermind_pr38", "nethermind_pr38_vulnerable", "perch_zk"] },
     "circuit_id": { "enum": ["register", "withdraw", "transfer", "spender_transfer", "set_spender", "clawback"] },
     "flavour": { "enum": ["ultra_keccak", "ultra_keccak_zk"] },
@@ -73,6 +76,24 @@
         "distinct": { "type": "integer", "minimum": 1 },
         "mean_word_difference": { "type": "number", "minimum": 0, "maximum": 1 },
         "matches_expectation": { "type": "boolean" }
+      }
+    },
+    "regression_row": {
+      "description": "One published verifier's verdict on one published artefact (SPEC 3.4, 5a). No oracle_verdict.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verifier", "artefact_id", "artefact_sha256", "source_rev", "expected", "verdict", "reject_kind", "detail", "cpu_instructions", "memory_bytes"],
+      "properties": {
+        "verifier": { "$ref": "#/$defs/verifier_id" },
+        "artefact_id": { "type": "string", "minLength": 1 },
+        "artefact_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "source_rev": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "expected": { "enum": ["accept", "reject"] },
+        "verdict": { "$ref": "#/$defs/verdict" },
+        "reject_kind": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/reject_kind" }] },
+        "detail": { "type": "string" },
+        "cpu_instructions": { "type": ["integer", "null"], "minimum": 0 },
+        "memory_bytes": { "type": ["integer", "null"], "minimum": 0 }
       }
     }
   }

@@ -9,6 +9,7 @@ use sik_zkd_core::circuit::CircuitId;
 use sik_zkd_core::flavour::ProofFlavour;
 use sik_zkd_core::matrix::{ResultMatrix, VerifierRecord};
 use sik_zkd_core::pins;
+use sik_zkd_core::profile::ProverProfile;
 use sik_zkd_core::verifier::VerifierId;
 use sik_zkd_driver::proofgen::BbProofGenerator;
 use sik_zkd_driver::toolchain::Toolchain;
@@ -185,6 +186,15 @@ pub fn run(a: RunArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     )?;
 
     let toolchain = Toolchain::from_env()?;
+    // C15: the matrix header names the profile whose pinned nargo/bb versions were just checked.
+    // A toolchain profile that is not a stock prover profile stops the run instead of being
+    // labelled as one.
+    let prover_profile = ProverProfile::from_key(&toolchain.profile).ok_or_else(|| {
+        format!(
+            "toolchain profile `{}` (ZKD_TOOLCHAIN_PROFILE) is not a stock prover profile (oz | nethermind)",
+            toolchain.profile
+        )
+    })?;
     toolchain.verify_versions()?;
     let checks = sik_zkd_driver::circuits::check_checkout(&a.checkout)?;
     if let Some(bad) = checks.iter().find(|c| !c.ok()) {
@@ -261,7 +271,8 @@ pub fn run(a: RunArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
             prof.nargo, prof.bb, toolchain.profile
         )
     };
-    let mut m = ResultMatrix::new(&today_utc(), &tool_line, &circuit_pins.rev);
+    let mut m =
+        ResultMatrix::for_profile(&today_utc(), &tool_line, &circuit_pins.rev, prover_profile);
     for v in pins::verifiers()?.active {
         if let Some(id) = VerifierId::from_key(&v.id)
             && verifier_ids.contains(&id)

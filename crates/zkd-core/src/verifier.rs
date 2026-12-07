@@ -2,11 +2,42 @@
 //! Identity and verdict types for the verifiers under test.
 
 use crate::flavour::ProofFlavour;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
+use std::fmt;
+
+/// Reads an id from a JSON string only, exact key match (C10). serde's derived form would also
+/// accept the externally tagged `{"<id>": null}`, so two byte strings would name one id.
+struct KeyVisitor<T> {
+    what: &'static str,
+    parse: fn(&str) -> Option<T>,
+}
+
+impl<T> de::Visitor<'_> for KeyVisitor<T> {
+    type Value = T;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "a known {} as a string", self.what)
+    }
+
+    fn visit_str<E: de::Error>(self, s: &str) -> Result<T, E> {
+        (self.parse)(s).ok_or_else(|| E::invalid_value(de::Unexpected::Str(s), &self))
+    }
+}
+
+/// Deserialise a key-typed id from a string only (shared by [`VerifierId`] and
+/// [`crate::profile::ProverProfile`]).
+pub(crate) fn deserialize_key<'de, D: Deserializer<'de>, T>(
+    d: D,
+    what: &'static str,
+    parse: fn(&str) -> Option<T>,
+) -> Result<T, D::Error> {
+    d.deserialize_str(KeyVisitor { what, parse })
+}
 
 /// A verifier under test. The ids are stable keys used in `pins/zk-diff-harness/verifiers.json`, adapter binary
-/// names (`zkd-adapter-<id with dashes>`) and the result matrix.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// names (`zkd-adapter-<id with dashes>`) and the result matrix. Deserialises from the key string
+/// only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VerifierId {
     /// `NethermindEth/rs-soroban-ultrahonk` `main` (non-ZK control; OZ-audited at an earlier commit).
@@ -72,6 +103,12 @@ impl VerifierId {
     /// Parse a stable key (any known id, including ones outside the full matrix).
     pub fn from_key(s: &str) -> Option<VerifierId> {
         VerifierId::KNOWN.into_iter().find(|v| v.key() == s)
+    }
+}
+
+impl<'de> Deserialize<'de> for VerifierId {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        deserialize_key(d, "verifier id", VerifierId::from_key)
     }
 }
 

@@ -8,12 +8,13 @@
 
 use crate::flavour::ProofFlavour;
 use crate::matrix::Expectation;
-use crate::verifier::VerifierId;
-use serde::{Deserialize, Serialize};
+use crate::verifier::{VerifierId, deserialize_key};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// A pinned nargo/bb pair that produces the proofs of one run (SPEC 2.2). The wire form is the
 /// key (`"oz"`, `"nethermind"`), used by `--prover-profile` and the matrix header `prover_profile`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// Deserialises from the key string only (C10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProverProfile {
     /// nargo 1.0.0-beta.11 + stock bb 0.87.0, what OZ CI uses. The default.
@@ -38,6 +39,12 @@ impl ProverProfile {
     /// Parse a key. Exact match only: no case folding, no trimming (C10).
     pub fn from_key(s: &str) -> Option<ProverProfile> {
         ProverProfile::ALL.into_iter().find(|p| p.key() == s)
+    }
+}
+
+impl<'de> Deserialize<'de> for ProverProfile {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        deserialize_key(d, "prover profile", ProverProfile::from_key)
     }
 }
 

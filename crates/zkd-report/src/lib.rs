@@ -5,14 +5,33 @@
 
 use sik_zkd_core::error::{Result, ZkdError};
 use sik_zkd_core::flavour::ProofFlavour;
-use sik_zkd_core::matrix::{CaseKind, Cell, MATRIX_SCHEMA_VERSION, ResultMatrix};
+use sik_zkd_core::matrix::{
+    CaseKind, Cell, Expectation, MATRIX_SCHEMA_VERSION, MATRIX_SCHEMA_VERSION_V2, ResultMatrix,
+};
 use sik_zkd_core::verifier::{Verdict, VerifierId};
 use sik_zkd_harness::budget;
 use sik_zkd_harness::stats::WITNESS_HIDING_DISCLAIMER;
 use std::fmt::Write as _;
 
 fn check(m: &ResultMatrix) -> Result<()> {
-    if m.schema != MATRIX_SCHEMA_VERSION {
+    let bad = |why: &str| Err(ZkdError::InvalidInput(format!("{}: {why}", m.schema)));
+    // `/3` names its prover profile and carries `regressions` (C15); `/2` has neither, and its
+    // verifier enum predates the known-vulnerable control (SPEC 3.4).
+    if m.schema == MATRIX_SCHEMA_VERSION {
+        if m.prover_profile.is_none() || m.regressions.is_none() {
+            return bad("needs prover_profile and regressions");
+        }
+    } else if m.schema == MATRIX_SCHEMA_VERSION_V2 {
+        let v2_id = |v: VerifierId| v != VerifierId::NethermindPr38Vulnerable;
+        if m.prover_profile.is_some() || m.regressions.is_some() {
+            return bad("has no prover_profile or regressions");
+        }
+        if !(m.verifiers.iter().all(|r| v2_id(r.verifier))
+            && m.cells.iter().all(|c| v2_id(c.verifier)))
+        {
+            return bad("verifier id not in the /2 enum");
+        }
+    } else {
         return Err(ZkdError::InvalidInput(format!(
             "unknown schema {}",
             m.schema
@@ -41,6 +60,14 @@ fn verdict_glyph(v: Verdict) -> &'static str {
     }
 }
 
+fn expectation_name(e: Expectation) -> &'static str {
+    match e {
+        Expectation::Accept => "accept",
+        Expectation::Reject => "reject",
+        Expectation::None => "none",
+    }
+}
+
 fn flavour_name(f: ProofFlavour) -> &'static str {
     match f {
         ProofFlavour::UltraKeccak => "non-ZK",
@@ -55,6 +82,42 @@ fn cell_for<'a>(m: &'a ResultMatrix, v: VerifierId, c: &Cell) -> Option<&'a Cell
             && x.proof_flavour == c.proof_flavour
             && x.case == c.case
     })
+}
+
+/// One line: each CRLF, CR or LF (CommonMark line endings) becomes a space. `report.json` keeps
+/// the original value.
+fn one_line(v: &str) -> String {
+    v.replace("\r\n", " ").replace(['\r', '\n'], " ")
+}
+
+/// A table cell showing `v` as plain text: one line, every ASCII punctuation character except `-`
+/// backslash-escaped (CommonMark), so no part of the value is Markdown or HTML syntax and a `|`
+/// cannot open a new cell (C10, review A1). `-` has no inline meaning and a cell holds no blocks.
+fn md_text_cell(v: &str) -> String {
+    let mut out = String::new();
+    for c in one_line(v).chars() {
+        if c.is_ascii_punctuation() && c != '-' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A table cell showing `v` in a code span: one line, `\` and `|` escaped for the table (GFM
+/// splits cells before inline parsing), delimited by a backtick run longer than any inside the
+/// value, padded with a space when the value starts or ends with a backtick or a space
+/// (CommonMark strips one space each side), so the value cannot close the span early (review A1).
+fn md_code_cell(v: &str) -> String {
+    let body = one_line(v).replace('\\', "\\\\").replace('|', "\\|");
+    let longest = body.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    let pad = if body.starts_with(['`', ' ']) || body.ends_with(['`', ' ']) {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{body}{pad}{fence}")
 }
 
 /// Human name of a cell's case (`valid proof` or the mutation name).
@@ -123,6 +186,18 @@ pub fn to_markdown(m: &ResultMatrix) -> Result<String> {
     let _ = writeln!(s, "- Gate status: **{}**", m.gate_status);
     let _ = writeln!(s, "- Generated on: {}", m.generated_on);
     let _ = writeln!(s, "- Toolchain: {}", m.toolchain);
+    match m.prover_profile {
+        Some(p) => {
+            let _ = writeln!(s, "- Prover profile: `{}`", p.key());
+        }
+        None => {
+            let _ = writeln!(
+                s,
+                "- Prover profile: not recorded (a `{}` file predates prover profiles)",
+                m.schema
+            );
+        }
+    }
     let _ = writeln!(s, "- OZ circuits commit: `{}`\n", m.circuits_rev);
 
     let _ = writeln!(s, "## Verifiers under test\n");
@@ -286,6 +361,45 @@ pub fn to_markdown(m: &ResultMatrix) -> Result<String> {
                 verdict_glyph(c.verdict),
                 c.detail.replace('|', "\\|")
             );
+        }
+    }
+
+    let _ = writeln!(s, "\n## Regression family (published artefacts)\n");
+    match &m.regressions {
+        None => {
+            let _ = writeln!(
+                s,
+                "No regression rows: a `{}` file predates the regression family.",
+                m.schema
+            );
+        }
+        Some(rows) if rows.is_empty() => {
+            let _ = writeln!(s, "This matrix file has no regression rows.");
+        }
+        Some(rows) => {
+            let _ = writeln!(
+                s,
+                "| Artefact | Verifier | Expected | Observed | Reject kind | Detail | CPU instructions | Memory bytes | Artefact SHA-256 | Source rev |\n|---|---|---|---|---|---|---|---|---|---|"
+            );
+            for r in rows {
+                let opt = |x: Option<u64>| x.map_or("-".to_string(), |x| x.to_string());
+                let _ = writeln!(
+                    s,
+                    "| {} | `{}` | {} | {} | {} | {} | {} | {} | {} | {} |",
+                    md_code_cell(&r.artefact_id),
+                    r.verifier.key(),
+                    expectation_name(r.expected),
+                    verdict_glyph(r.verdict),
+                    r.reject_kind
+                        .as_ref()
+                        .map_or("-".to_string(), |k| format!("{k:?}")),
+                    md_text_cell(&r.detail),
+                    opt(r.cpu_instructions),
+                    opt(r.memory_bytes),
+                    md_code_cell(&r.artefact_sha256),
+                    md_code_cell(&r.source_rev)
+                );
+            }
         }
     }
 
@@ -511,7 +625,12 @@ mod schema_sync {
     #[test]
     fn schema_required_keys_match_serialised_keys() {
         let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-        let mut m = ResultMatrix::new("2026-10-31", "t", "ddc327e");
+        let mut m = ResultMatrix::for_profile(
+            "2026-10-31",
+            "t",
+            "ddc327e",
+            sik_zkd_core::profile::ProverProfile::Oz,
+        );
         m.verifiers.push(sik_zkd_core::matrix::VerifierRecord {
             verifier: VerifierId::PerchZk,
             repo: "r".into(),

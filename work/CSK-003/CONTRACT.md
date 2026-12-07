@@ -247,6 +247,11 @@ None. The statement checklist (C5) lists the relations each engine operation mus
 - **S8a (S4 review):** the matrix header and rows parse profile and verifier ids from strings only (negative test for `{"oz":null}`).
 - **S8a/S9 (S4 review):** `differential.rs` `expected_for_valid_proof` is removed or delegates to `sik_zkd_core::profile`.
 
+From the S8a reviews (added 2026-12-06 by the Lead; see `REVIEW-S8a.md`):
+- **S8b:** a regression verdict that differs from expected is a violation and shows under Violations; expected value, artefact id, hash and rev are checked against the pins; `zkd report` refuses rows for verifiers outside `publish_verdicts_for`; all verdict-deciding enums parse from strings only; SPEC 3.4 first paragraph names `/3`.
+- **S8c:** the AC8 tracked-tree search includes the combined `vk || proof || public_inputs` SHA-256.
+- **S9:** the `differential.rs` line above is owned by S9. No `zkd run` before S9 lands.
+
 ## Re-approval (AC2, shape change)
 - 2026-12-04, user (approval question in the session): the verifier API change found in S6 and the `probe/src/lib.rs` edit are approved.
 

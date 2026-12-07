@@ -21,3 +21,19 @@ Not checked by the auditor: upstream sources, test runs, hashes. Lead handled K2
 - K4: fixed in the `forgeries.json` note strings.
 - Not re-audited and not re-reviewed: the last script, pins, SPEC 2.4 and UPSTREAM-FACTS edits.
 - Open nit: SPEC 2.4 and one UPSTREAM-FACTS bullet say the `f52bb4eb` file list was not recorded; a later UPSTREAM-FACTS bullet records it (57 files, tail listed). The text understates what is recorded.
+
+# CSK-003 S8a claims audit
+
+Saved by the Lead, 2026-12-06, condensed. No G-ZK, G-NOVELTY or G-CRYPTO wording breach found. `scripts/check-claims.sh` does not exist; the engine's linter passes and covers none of this diff. `EVIDENCE.md` was not in scope; no tests run.
+
+None of these is fixed in S8a. No writer of regression rows exists yet and no `zkd run` may happen before S9.
+
+| Id | Sev | Finding | Owner |
+|---|---|---|---|
+| C1 | Medium | "Violations: None recorded." looks at cells only, not regression rows | S8b (with A6) |
+| C2 | Medium | No line saying what a rejected regression artefact does not show | S10 (AC13), before any report with rows is shared |
+| C3 | Low | "published" in heading, doc comments and schema is not enforced yet | S8b |
+| C4 | Low | Doc comment says any other `/2` combination is refused; explicit `null` is accepted | S8b |
+| C5 | Low | Escaping comment overstates: GitHub mentions and similar linking not covered (inferred) | S8b |
+| C6 | Info | `runcmd.rs` comment says versions "were just checked"; the check runs after | S9 |
+| C7 | Info | `profile.rs` mentions `--prover-profile`, which does not exist yet (existed before) | S9 |

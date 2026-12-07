@@ -24,8 +24,9 @@ impl<T> de::Visitor<'_> for KeyVisitor<T> {
     }
 }
 
-/// Deserialise a key-typed id from a string only (shared by [`VerifierId`] and
-/// [`crate::profile::ProverProfile`]).
+/// Deserialise a key-typed value from a string only (shared by [`VerifierId`], [`Verdict`],
+/// [`RejectKind`], [`crate::profile::ProverProfile`], [`crate::matrix::Expectation`],
+/// [`crate::circuit::CircuitId`] and [`crate::flavour::ProofFlavour`]).
 pub(crate) fn deserialize_key<'de, D: Deserializer<'de>, T>(
     d: D,
     what: &'static str,
@@ -112,8 +113,8 @@ impl<'de> Deserialize<'de> for VerifierId {
     }
 }
 
-/// Outcome class of one verification attempt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Outcome class of one verification attempt. Deserialises from its snake_case string only (C10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     /// The verifier returned success.
@@ -129,7 +130,8 @@ pub enum Verdict {
 
 /// Coarse reason attached to a [`Verdict::Reject`], aligned to the error variants the three
 /// codebases expose (`InvalidInput`, `SumcheckFailed`, `ShplonkFailed`, VK load failures).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Deserialises from its snake_case string only (C10).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RejectKind {
     /// Verification key could not be loaded.
@@ -142,6 +144,31 @@ pub enum RejectKind {
     ShplonkFailed,
     /// Anything else; the adapter puts the verifier's own message in `detail`.
     Other,
+}
+
+impl<'de> Deserialize<'de> for Verdict {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        deserialize_key(d, "verdict", |s| match s {
+            "accept" => Some(Verdict::Accept),
+            "reject" => Some(Verdict::Reject),
+            "crash" => Some(Verdict::Crash),
+            "unsupported" => Some(Verdict::Unsupported),
+            _ => None,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for RejectKind {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        deserialize_key(d, "reject kind", |s| match s {
+            "vk_load" => Some(RejectKind::VkLoad),
+            "invalid_input" => Some(RejectKind::InvalidInput),
+            "sumcheck_failed" => Some(RejectKind::SumcheckFailed),
+            "shplonk_failed" => Some(RejectKind::ShplonkFailed),
+            "other" => Some(RejectKind::Other),
+            _ => None,
+        })
+    }
 }
 
 #[cfg(test)]

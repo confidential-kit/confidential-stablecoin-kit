@@ -6,7 +6,7 @@
 use crate::error::{Result, ZkdError};
 use crate::verifier::VerifierId;
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const TOOLCHAIN_JSON: &str = include_str!("../../../pins/zk-diff-harness/toolchain.json");
 const CIRCUITS_JSON: &str = include_str!("../../../pins/zk-diff-harness/circuits.json");
@@ -130,10 +130,28 @@ pub struct CandidatePin {
 /// `pins/zk-diff-harness/verifiers.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct VerifierPins {
-    /// Verifiers in the matrix.
+    /// Verifiers in the matrix. Each id appears once (a repeated id is a parse error).
+    #[serde(deserialize_with = "distinct_active_ids")]
     pub active: Vec<VerifierPin>,
     /// Verifiers not in the matrix, with the reason.
     pub candidates: Vec<CandidatePin>,
+}
+
+/// Refuse a repeated active id, so which pin is "the" verifier never depends on order (C10).
+fn distinct_active_ids<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<VerifierPin>, D::Error> {
+    let active = Vec::<VerifierPin>::deserialize(d)?;
+    let mut seen = BTreeSet::new();
+    for p in &active {
+        if !seen.insert(p.id.as_str()) {
+            return Err(serde::de::Error::custom(format!(
+                "active verifier id {:?} appears more than once",
+                p.id
+            )));
+        }
+    }
+    Ok(active)
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(name: &str, text: &str) -> Result<T> {

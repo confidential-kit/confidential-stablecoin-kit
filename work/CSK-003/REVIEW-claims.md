@@ -37,3 +37,15 @@ None of these is fixed in S8a. No writer of regression rows exists yet and no `z
 | C5 | Low | Escaping comment overstates: GitHub mentions and similar linking not covered (inferred) | S8b |
 | C6 | Info | `runcmd.rs` comment says versions "were just checked"; the check runs after | S9 |
 | C7 | Info | `profile.rs` mentions `--prover-profile`, which does not exist yet (existed before) | S9 |
+
+# CSK-003 S8b-1 claims audit
+
+Saved by the Lead, 2026-12-07, condensed. No G-ZK, G-NOVELTY or G-CRYPTO breach. `scripts/check-claims.sh` does not exist; the engine's linter passes and covers none of this diff; the auditor ran an `rg` sweep instead. D8 (`"zero_knowledge"` as a fake unknown key in a test) is not a claim: no change.
+
+| Id | Sev | Finding | Decision |
+|---|---|---|---|
+| E1 | Low | CONTRACT "cannot catch" B5 line said only a "future" path is unguarded; `report.json`/`report.md` in `run` are protected only by order | Fixed by the Lead (wording) |
+| E2 | Low | SPEC 3.4 and CONTRACT say `zkd report` renders `/2` "read-only"; it does not check that the output dir differs from the input's location | Fixed by the Spec owner (wording, 2026-12-07) |
+| E3 | Low | `REVIEW-S8b1.md` said the reviewers' partial test runs "pass" without a recorded run | Fixed by the Lead (wording) |
+| E4 | Info | UPSTREAM-FACTS addendum used a shortened cache path; two copies exist in the cache | Fixed by the Lead (full path, managed folder named) |
+| E5 | Info | Locked `pins_duplicate_ids.rs:28` comment: "a real commit that is NOT any pin" (it is `demonstrated_against` in forgeries.json, not a verifier `rev`) | Note only; locked file |

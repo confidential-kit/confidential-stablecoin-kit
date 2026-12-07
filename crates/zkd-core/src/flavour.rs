@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Proof flavours of Barretenberg v0.87.0 relevant to OZ's confidential token.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Number of 32-byte field elements in a non-ZK `UltraKeccakFlavor` proof (public inputs excluded).
 /// [P: Nethermind crate README and `lib.rs`, 2026-10-31]
@@ -14,14 +14,25 @@ pub const FIELD_BYTES: usize = 32;
 /// Verification keys are 1,760 bytes for both flavours at bb 0.87.0. [P: OZ `vks/README.md`; PR #38 body]
 pub const VK_BYTES: usize = 1760;
 
-/// Which Barretenberg flavour produced (or is expected to verify) a proof.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// Which Barretenberg flavour produced (or is expected to verify) a proof. Deserialises from its
+/// snake_case string only (C10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProofFlavour {
     /// `UltraKeccakFlavor`: `bb prove --scheme ultra_honk --oracle_hash keccak` (no masking).
     UltraKeccak,
     /// `UltraKeccakZKFlavor`: the same command plus `--zk` (Libra masking, hiding polynomial).
     UltraKeccakZk,
+}
+
+impl<'de> Deserialize<'de> for ProofFlavour {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        crate::verifier::deserialize_key(d, "proof flavour", |s| match s {
+            "ultra_keccak" => Some(ProofFlavour::UltraKeccak),
+            "ultra_keccak_zk" => Some(ProofFlavour::UltraKeccakZk),
+            _ => None,
+        })
+    }
 }
 
 impl ProofFlavour {

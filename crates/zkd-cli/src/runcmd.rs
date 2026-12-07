@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use sik_zkd_core::adapter::AdapterInfo;
 use sik_zkd_core::circuit::CircuitId;
 use sik_zkd_core::flavour::ProofFlavour;
-use sik_zkd_core::matrix::{ResultMatrix, VerifierRecord};
+use sik_zkd_core::matrix::{MATRIX_SCHEMA_VERSION, ResultMatrix, VerifierRecord};
 use sik_zkd_core::pins;
 use sik_zkd_core::profile::ProverProfile;
 use sik_zkd_core::verifier::VerifierId;
@@ -289,8 +289,8 @@ pub fn run(a: RunArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let m = run::into_matrix(m, &out);
     let violations = m.violations().count();
 
-    std::fs::create_dir_all(&a.out)?;
-    std::fs::write(a.out.join("matrix.json"), sik_zkd_report::to_json(&m)?)?;
+    // Creates `a.out` only after the matrix passes the `/3` check.
+    write_matrix_json(&a.out, &m)?;
     std::fs::write(a.out.join("report.md"), sik_zkd_report::to_markdown(&m)?)?;
     std::fs::write(a.out.join("report.json"), sik_zkd_report::to_json(&m)?)?;
     let tool = |p: &Path, version: String| ToolRecord {
@@ -359,6 +359,26 @@ pub fn run(a: RunArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// Write `<out>/matrix.json` for `zkd run`. Refuses, before creating or touching anything, a
+/// document that is not `/3` with `prover_profile` and `regressions` present (C15; CSK-003 B5,
+/// decision "restrict"), such as one built by [`ResultMatrix::new`].
+pub(crate) fn write_matrix_json(
+    out: &Path,
+    m: &ResultMatrix,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if m.schema != MATRIX_SCHEMA_VERSION || m.prover_profile.is_none() || m.regressions.is_none() {
+        return Err(format!(
+            "refusing to write matrix.json: not a complete {MATRIX_SCHEMA_VERSION} document (schema {:?}, prover_profile and regressions required)",
+            m.schema
+        )
+        .into());
+    }
+    let text = sik_zkd_report::to_json(m)?;
+    std::fs::create_dir_all(out)?;
+    std::fs::write(out.join("matrix.json"), text)?;
+    Ok(())
 }
 
 /// `zkd circuits reproduce-vks` (ZKD-004).

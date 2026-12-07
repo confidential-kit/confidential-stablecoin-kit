@@ -3,6 +3,8 @@
 //! reviewers, not an audit and not a proof of zero-knowledge (gate G-ZK is closed).
 
 mod pins_check;
+#[cfg(test)]
+mod run_matrix_writer_tests;
 mod runcmd;
 #[cfg(test)]
 mod scratch_defaults_tests;

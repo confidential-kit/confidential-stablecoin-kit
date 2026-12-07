@@ -72,3 +72,10 @@ Run in `~/.cargo/git/db/rs-soroban-ultrahonk-8ab176c87b0f80ab` (local git, no ne
 - Correction to the 2026-12-01 "Not fetched" note: not fetched into the harness cache; cargo's git checkout of the verifier dependency contains the upstream tree, forging material included (review finding R6).
 - `git merge-base --is-ancestor f52bb4eb 5c0329ce`: exit 0; `git merge-base --is-ancestor 2b6a8eb9 f52bb4eb`: exit 0. `git show --stat f52bb4eb`: 57 files; the listed tail is `circuits/**/zk/{proof,public_inputs,vk,*_fields.json}` and `circuits/scripts/build_all.sh`. `git log --full-history 5c0329ce -- <the three forged paths>`: only `2b6a8eb9`.
 - "`x = y = 2` against `assert(x != y)`" is upstream's statement (PR #38 comment by indextree, 2026-11-17, as recorded in CONTRACT.md "Upstream facts"); not reproduced by us.
+
+## S8b addendum: combined artefact SHA-256 (2026-12-07, Lead)
+Measured for the regression row field `artefact_sha256` (SPEC 3.4: SHA-256 of `vk || proof || public_inputs`, the same byte order as `PlannedCase::input_sha256` in `crates/zkd-harness/src/run.rs`). Read-only: no forging code or upstream script run, no network, nothing submitted anywhere (C18, A2).
+- `bash scripts/zk-diff-harness/fetch-forgery.sh`: exit 0, all three files "ok (cached)" and matching their pins in `pins/zk-diff-harness/forgeries.json`.
+- Sizes: vk 1,760 B; proof 16,224 B; public_inputs 32 B; total 18,016 B.
+- `cat vk proof public_inputs | sha256sum` at 2026-12-07T13:58:20Z, files under `.cache/zk-diff-harness/forgeries/indextree-5c0329ce09da3ff72efc86c5b3b6599d7ae4745a/forgery/forged/` (the folder `fetch-forgery.sh` manages; an unmanaged older copy under `.../forged/` was not used): **`67dce9b3e64cb4fb8d7d383eecbc46307b7dcf84bf3364bf6f847b58c0ae4f53`** (artefact `pr38_libra_forged`).
+- Assumption to test in S8b-3: the regression family presents the file bytes unchanged (no header strip or re-encoding). If an adapter needs a transformed byte form, this value no longer equals "as presented" and S8b-3 stops with `BLOCKED(spec: artefact_sha256 definition)`.

@@ -5,7 +5,7 @@
 //! `OpenZeppelin/stellar-contracts` tag `v0.8.0` (commit `ddc327eb92d63709436da3a8455f641c2d5476c5`)
 //! on 2026-10-31 [P]. `pins/zk-diff-harness/circuits.json` repeats them and a unit test keeps both in sync.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Pairing-point fields that bb prepends to the public inputs of every non-recursive proof.
 /// [P: Nethermind `types.rs` `PAIRING_POINTS_SIZE = 16`]
@@ -13,8 +13,8 @@ pub const PAIRING_POINTS_SIZE: usize = 16;
 
 /// One of OZ's six circuits. Discriminants of [`CircuitId::oz_circuit_type`] mirror the on-chain
 /// `CircuitType` enum (`Register=0, Withdraw=1, Transfer=2, SpenderTransfer=3, SetSpender=4,
-/// Clawback=100`) [P: `verifier/mod.rs` at v0.8.0].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// Clawback=100`) [P: `verifier/mod.rs` at v0.8.0]. Deserialises from its stem string only (C10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CircuitId {
     /// `circuit_register`.
@@ -29,6 +29,12 @@ pub enum CircuitId {
     SetSpender,
     /// `circuit_clawback` (compliance extension).
     Clawback,
+}
+
+impl<'de> Deserialize<'de> for CircuitId {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        crate::verifier::deserialize_key(d, "circuit id", CircuitId::from_stem)
+    }
 }
 
 /// Static facts about a circuit, taken from the committed verification key header.

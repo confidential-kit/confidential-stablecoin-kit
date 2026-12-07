@@ -563,3 +563,171 @@ No discrepancy found between the fix-round-2 claims and the runs.
 - That extra keys are refused everywhere. B1 covers regression rows only; `Cell`, `VerifierRecord`, `WitnessHidingRow` and `ResultMatrix` still accept unknown keys (B4).
 - That the mutation check is exhaustive. It tries 12 hand-picked mutants, not a full mutation run (`cargo mutants` is S12).
 - Anything about any verifier, proof or artefact, or soundness, zero-knowledge or audit status. G-ZK stays closed. The ticket is not marked done.
+
+## Step S8b-1 (strict parsing)
+
+Written by the Verifier (ENGINEERING section 4, step 7). It describes one tree, the one below. The runs are the `*-S8b1.log` files in `work/CSK-003/logs/` (git-ignored) other than `red-S8b1.log` (Test author) and `green-S8b1.log` (Implementer), which are read below and were not re-run or overwritten. The helper scripts are in `work/CSK-003/logs/s8b1-scripts/`. `count.sh` was corrected once before `test-counts-S8b1.log` was written (the first version labelled every unit-test target "unittests"); the counts did not change. The header line at the top of this file still lists four sections; the Verifier only appended this one.
+
+### Tree and times
+- HEAD `f91116a30e967df71f5b69ca160ee4a0b18f2cb2` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain`, the same before and after the runs (this file aside):
+```
+ M crates/zkd-cli/src/main.rs
+ M crates/zkd-cli/src/runcmd.rs
+ M crates/zkd-core/src/circuit.rs
+ M crates/zkd-core/src/flavour.rs
+ M crates/zkd-core/src/matrix.rs
+ M crates/zkd-core/src/pins.rs
+ M crates/zkd-core/src/verifier.rs
+ M docs/zk-diff-harness/SPEC.md
+ M work/CSK-003/CONTRACT.md
+ M work/CSK-003/UPSTREAM-FACTS.md
+ M work/CSK-003/tests.lock
+?? crates/zkd-cli/src/run_matrix_writer_tests.rs
+?? crates/zkd-core/tests/pins_duplicate_ids.rs
+?? crates/zkd-core/tests/strict_enum_parsing.rs
+?? crates/zkd-report/tests/matrix_strict_parsing.rs
+?? work/CSK-003/REVIEW-S8b1.md
+```
+- Content hash (same method as S8af and S8ag2: sha256 over the sorted `sha256sum` list of tracked plus untracked-unignored files), identical in `tree-before-S8b1.log` and `tree-after-S8b1.log`:
+  - everything except this file: `d3e9e7bba3ca489c23d25f8136ba314ba8bdfd6010fad0a75076bebec022ab34`;
+  - everything outside `work/`: `ccfd667e0fd43a4d5fac91c9eb0e927712b0e4c99c23e32d86fc77e49085a575`.
+  - This file was `de21cbb9...4da1` before this section was appended.
+- SHA-256 of the changed and new files (identical before and after):
+
+| File | SHA-256 |
+|---|---|
+| `crates/zkd-cli/src/main.rs` | `aa43bb4cfaeca1cf5889b8612051cc576f79bbdb6c3af28ef58f8bb59d2c21c1` |
+| `crates/zkd-cli/src/runcmd.rs` | `184158e2c410f45d3bbeadd0cbd3140bfee153edfe1c4161f24a29d70837da7a` |
+| `crates/zkd-core/src/circuit.rs` | `788196ce862ed94c1e414b06578adadaf4841ab23880574a3ee8f23b38d63992` |
+| `crates/zkd-core/src/flavour.rs` | `46b2b2dc8cf73051d0dae5df51be5a705aacb67e9015e3eef0843b69c5cc8ece` |
+| `crates/zkd-core/src/matrix.rs` | `f033f1d7bb0fe49bd58dd54ba59551c5dc41f07579a19dcbb0aa0f5c571dfcb3` |
+| `crates/zkd-core/src/pins.rs` | `30bfb19e88ef06a42ca9d8869970cf94ab01bc8d612e75a1661e57e02ca1a92d` |
+| `crates/zkd-core/src/verifier.rs` | `f417f74116a9778850d8fad825843b8199a72bb16e108c6fe355560cdbada4aa` |
+| `docs/zk-diff-harness/SPEC.md` | `d243f9a8e9ccf7a7b9814499b409949d42d069b1ab810c541dee578ae5c7cc7d` |
+| `crates/zkd-core/tests/strict_enum_parsing.rs` (locked) | `a940baf4bce4df31d5371f52c5aa0340bf458496f20ca2803b55cdd3fcfcc4da` |
+| `crates/zkd-core/tests/pins_duplicate_ids.rs` (locked) | `8d3dd702c3e46ef109224e22fe809754503ab8c36317c8fe0838acf0f0f41899` |
+| `crates/zkd-report/tests/matrix_strict_parsing.rs` (locked) | `91275db09bf1df935ba8d7bef61ad14b898324d4ce930bafe7c66aa428e07517` |
+| `crates/zkd-cli/src/run_matrix_writer_tests.rs` (locked) | `dc74c316581d4b3967b1fc2492aff2ebeafd7fba2993a8af367e9eefcd6a7520` |
+| `work/CSK-003/tests.lock` | `bcbace341a6f804a00e7f6184dbdb5ebd17cea9e0f576b2f781c8a41f8a748f3` |
+| `work/CSK-003/CONTRACT.md` | `3bb21a1546c233e723846cd907c9f0fae2966b7fc1f4a22d89eb83863c53a977` |
+| `work/CSK-003/REVIEW-S8b1.md` | `e6d95b9078ebf9a8d495580687ccb4722ab95553b6a17ab226f038eb45afa412` |
+
+- Last edit before the runs: outside `work/`, 2026-12-07T14:36:52Z (`crates/zkd-core/src/verifier.rs`; `flavour.rs` 14:36:39Z); inside `work/` (this file aside), 2026-12-07T14:50:04Z (`REVIEW-S8b1.md`). `check.sh` rewrote the two engine vector files during row 2 (mtime 14:51:40Z) with unchanged content (`git diff --quiet HEAD -- vectors` exit 0; content hashes before and after equal).
+- Verifier runs: 2026-12-07T14:50:45Z to 14:54:12Z. All times UTC. Every run started after the last edit.
+
+All runs used `set -o pipefail` (`s8b1-scripts/run.sh` wraps each command in `bash -o pipefail`). Each log starts with its start time, HEAD and command and ends with its exit code.
+
+| # | Command (run with set -o pipefail) | Exit | Start (UTC) | Log |
+|---|---|---|---|---|
+| 0 | Tree identity before the runs (`s8b1-scripts/tree.sh`) | 0 | 14:50:45 | `tree-before-S8b1.log` |
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (21 of 21 lines OK) | 14:50:49 | `lock-S8b1.log` |
+| 2 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("== all checks passed"; TypeScript typecheck and node tests; `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` 251 passed, 0 failed, 7 ignored; pins check; engine ticket ids, claims, vector regeneration and schema; `cargo check --locked` on the 4 adapters) | 14:50:51 | `check-S8b1.log` |
+| 3 | `cargo test --offline --workspace` | 0 (251 passed, 0 failed, 7 ignored; 42 targets) | 14:51:55 | `test-S8b1.log`; per-target table `test-counts-S8b1.log` |
+| 4a | `cargo test --offline -p sik-zkd-core --test strict_enum_parsing` | 0 (7 passed, 0 failed) | 14:52:49 | `new-strict-enum-S8b1.log` |
+| 4b | `cargo test --offline -p sik-zkd-core --test pins_duplicate_ids` | 0 (3 passed, 0 failed) | 14:52:51 | `new-pins-dup-S8b1.log` |
+| 4c | `cargo test --offline -p sik-zkd-report --test matrix_strict_parsing` | 0 (13 passed, 0 failed) | 14:52:52 | `new-matrix-strict-S8b1.log` |
+| 4d | `cargo test --offline -p sik-zkd-cli --bin zkd` (unit tests, including `run_matrix_writer_tests`) | 0 (13 passed: 4 `run_matrix_writer_tests`, 9 earlier) | 14:52:58 | `new-zkd-unit-S8b1.log` |
+| 5 | `cargo run -q -p sik-zkd-cli -- pins check`, then `jq` listing of the active ids | 0 ("pins: adapters agree with pins/zk-diff-harness/verifiers.json"; active ids `nethermind_main`, `nethermind_pr38`, `nethermind_pr38_vulnerable`, `perch_zk`; 4 distinct of 4) | 14:53:04 | `pins-check-S8b1.log` |
+| 6 | `zkd report --input reports/zk-diff-harness/latest/matrix.json --out-dir <scratchpad>/report-out-S8b1/v2-historical` (`s8b1-scripts/report_v2.sh`; built with `cargo build --offline`) | 0 (`zkd report` exit 0; `report.json` byte-identical to the committed one, both `efa65b68...3127`; see below) | 14:53:21 | `report-v2-S8b1.log` |
+| 7 | `git diff --exit-code HEAD` on `Cargo.lock`, `adapters/` and all 20 `Cargo.toml`; sha256 of the root and 4 adapter lockfiles at HEAD and in the tree; `crates/zkd-core/src/lib.rs` unchanged and `EVIDENCE_NOTICE`/`G_ZK_STATUS` extracted from HEAD and the tree and `cmp`'d; `git diff HEAD -- reports schemas pins` (`s8b1-scripts/unchanged.sh`) | 0 (all unchanged; root `Cargo.lock` `c7cb9e31...fdbd4a` at HEAD and in the tree; adapters `88b1ee7b...`, `f5177939...`, `e8864e22...`, `d369fba2...` equal; no untracked `Cargo.*`; extracts byte-identical, both `80cf06ab...7df1`; constants defined only in `zkd-core/src/lib.rs`; `git diff HEAD -- reports schemas pins` empty, nothing untracked there) | 14:53:35 | `unchanged-S8b1.log` |
+| 8 | Scope check: `git diff --name-only HEAD`, untracked files, classification against "Files in scope" plus the 2026-12-07 widening, `--numstat`, and the full diffs of `circuit.rs`, `flavour.rs`, `main.rs` and `lib.rs` (`s8b1-scripts/scope.sh`) | 0 (no path out of scope) | 14:53:46 | `scope-S8b1.log` |
+| 9 | Red-run reading of `red-S8b1.log` (not a run; see below) | n/a | n/a | `red-S8b1.log` (SHA-256 `5d71cbc0...5b7c`) |
+| 10 | Tree identity after the runs, plus `git status --porcelain --ignored -- work/` | 0 (identity lines identical to row 0) | 14:54:12 | `tree-after-S8b1.log` |
+
+### Test counts (row 3; `check.sh` in row 2 gives the same per-target counts, checked by `diff`)
+- Engine (`sik-ce-*`): 45 passed, unchanged.
+- Harness (`sik-zkd-*`): 206 passed, 7 ignored. Against `test-S8ag2.log` (224 passed), the only per-target differences are:
+  - `sik-zkd-cli` `zkd` unit: 9 to **13** (+4, `run_matrix_writer_tests`);
+  - `sik-zkd-core` **`pins_duplicate_ids` 3 (new)** and **`strict_enum_parsing` 7 (new)**;
+  - `sik-zkd-report` **`matrix_strict_parsing` 13 (new)**.
+- Total 251 passed, 0 failed, 7 ignored = 224 + 27, exactly the new tests. AC15 floor (81 passed, 0 failed): met. No existing target's count changed.
+- Ignored, not run (same 7 as S8af and S8ag2): 5 `fetch_forgery_script` tests that need the genuine artefact; 2 `zkd-driver` `native.rs` tests that need nargo, bb and the OZ checkout.
+
+### `zkd report` on the historical `/2` file (row 6, AC9)
+- Input `reports/zk-diff-harness/latest/matrix.json`, `schema` `zkd-result-matrix/2`, SHA-256 `efa65b688e984a3e06d6088442acc81e891ae441f86d5c32044ce7a857653127`. It holds all six circuits and both flavours, so the new string-only circuit and flavour readers were exercised on every committed value.
+- `zkd report` exit 0. Output `report.json` SHA-256 `efa65b68...3127`, `cmp` identical to the committed `report.json`.
+- Output `report.md` (`4ef6fd2e...1d`) differs from the committed `report.md` in 5 lines (the committed one was made by older code, as in S8af) and is byte-identical to the S8af render of the same input still in the session scratchpad (`report-out/v2-historical/report.md`, 2026-12-07T13:19Z).
+- Note: the committed `matrix.json` and `report.json` have the same SHA-256. So "report.json identical to the committed one" also means "report.json identical to the input": it shows the `/2` file is read and written back unchanged under strict parsing, not that a rendering step was checked; `report.md` is the rendered part.
+- Nothing was written under `reports/` (`git status --porcelain -- reports` empty; row 7).
+
+### Scope (row 8)
+Every changed or untracked path is in "Files in scope": `zkd-cli/src/{main,runcmd}.rs`, `zkd-core/src/{matrix,pins,verifier}.rs`, new test files and a new `#[cfg(test)]` module in in-scope crates, `docs/zk-diff-harness/SPEC.md` (Spec owner; its diff is the two 2026-12-07 amendments recorded in CONTRACT "Spec changes first"), and `work/CSK-003/**`. `circuit.rs` and `flavour.rs` are in scope only through the 2026-12-07 widening. Their full diffs are in `scope-S8b1.log`. Each file has:
+- the derived `Deserialize` removed from the `#[derive]` and a hand-written `impl Deserialize` that calls `crate::verifier::deserialize_key` (circuit: `CircuitId::from_stem`, whose stems equal the old snake_case names; flavour: a match on `"ultra_keccak"`/`"ultra_keccak_zk"`);
+- the `use serde::{..}` line extended with `Deserializer` (needed by the impl);
+- **one added doc sentence** ("Deserialises from its stem string only (C10)." / "Deserialises from its snake_case string only (C10)."). The widening says "No other change to those files"; this is REVIEW-S8b1 D1, left to the user at sign-off.
+`main.rs` adds only `#[cfg(test)] mod run_matrix_writer_tests;`. `crates/zkd-core/src/lib.rs` has no diff. `--numstat` (+/-): main 2/0, runcmd 23/3, circuit 9/3, flavour 14/3, matrix 128/13, pins 20/2, verifier 32/5 (228 added, 29 removed in code), equal to the numstat in the Implementer's second green run.
+
+### Red run (before implementation), read from `red-S8b1.log`; not re-run
+Test author's run, 2026-12-07T14:11:58Z to 14:23:29Z, on HEAD plus the Spec owner's SPEC/CONTRACT/UPSTREAM-FACTS edits and the four test files (no source file changed: its `git status` lists only those). The four file SHA-256s it records equal `tests.lock` lines 18 to 21 and row 1. fmt and clippy on the new files exit 0, so the core and report targets compiled; every failure below is an assertion panic naming the accepted input, not a compile error, except the B5 module as documented.
+
+| Test (red result) | Red reason in the log | Final (rows 3, 4) |
+|---|---|---|
+| `strict_enum_parsing` `..._a10_verdict_...`, `..._expectation_...`, `..._reject_kind_...`, `..._circuit_id_...`, `..._proof_flavour_...` (all FAILED) | each type accepted the one-key-object form `{"<variant>":null}` (directly, from text, and as `Option<T>`), e.g. "Verdict accepted {"accept":null} as Accept" | pass |
+| `..._a10_case_is_positive_string_or_negative_object_only` (FAILED) | `CaseKind accepted {"positive":null} as Positive` | pass |
+| `..._a10_case_negative_name_must_be_non_empty` (FAILED) | `CaseKind accepted {"negative":""}` (schema `minLength 1`) | pass |
+| `pins_duplicate_ids` `..._refuses_duplicate_active_ids` (FAILED) | "24 of 24 duplicate-id pins files accepted" | pass |
+| `..._pins_loader_minimal_two_entry_file` (FAILED) | "a, a: accepted", "b, b: accepted", "a, b, a: accepted" | pass |
+| `..._pins_control_committed_file_loads_with_distinct_ids` (ok at red) | control, passes by design | pass |
+| `matrix_strict_parsing` `..._a10_matrix_case_only_positive_or_negative_object` (FAILED) | 8 of 68 documents not refused | pass |
+| `..._a10_matrix_enum_fields_refuse_the_one_key_object_form` (FAILED) | 31 of 93 documents not refused (cells, witness_hiding, regressions; `/2` and `/3`) | pass |
+| `..._b4_document_...`, `..._b4_cell_...`, `..._b4_verifier_record_...`, `..._b4_witness_hiding_row_with_an_unknown_key_is_refused` (FAILED) | every extra key accepted (e.g. "66 of 66 documents not refused") | pass |
+| `..._b6_regression_row_empty_artefact_id_is_refused` (FAILED) | 2 of 2 not refused | pass |
+| `..._b6_..._artefact_sha256_must_be_64_lower_hex` (FAILED) | 54 of 54 not refused (short, long, upper case, `0x`, spaces, NUL, non-ASCII digits) | pass |
+| `..._b6_..._source_rev_must_be_40_lower_hex` (FAILED) | 58 of 58 not refused | pass |
+| `..._c4_v2_with_explicit_null_profile_or_regressions_is_refused` (FAILED) | 6 of 6 not refused (synthetic and historical `/2` with explicit `null`) | pass |
+| `..._b4_case_object_with_an_unknown_key_is_refused` (**ok at red**) | passed before any S8b-1 code: the case object already refused an extra key | pass (coverage, not evidence of an S8b-1 fix) |
+| `..._c4_v3_with_null_profile_or_regressions_stays_refused`, `..._control_historical_v2_file_still_renders_under_strict_parsing` (ok at red) | controls, pass by design | pass |
+| `run_matrix_writer_tests` (B5), 4 tests | **Not runnable in the repo tree at red**: the module needs `mod run_matrix_writer_tests;` in `main.rs` and `write_matrix_json` in `runcmd.rs`, both production lines. Run on two scratch copies with their own target dirs. Copy A (mod line only): compile error `E0432 unresolved import crate::runcmd::write_matrix_json`, the documented exception. Copy B (mod line plus a scratch-only stub doing today's unguarded write): `..._writes_a_complete_v3_document` ok (positive control); the other 3 FAILED by assertion: "runcmd::run does not call write_matrix_json", "ResultMatrix::new(..) ...: written over the earlier matrix.json", "1 of 20 incomplete documents not refused cleanly" | 4 pass (row 4d) |
+
+The Implementer's first green run (`green-S8b1.log`, 14:28:59Z, before the scope widening) exited 101: `strict_enum_parsing` 5 passed, 2 failed (`..._circuit_id_...`, `..._proof_flavour_...`) and `matrix_strict_parsing` 12 passed, 1 failed (`..._a10_matrix_enum_fields_...`, 10 of 93 not refused, all circuit or flavour fields). That is the failure that led to `BLOCKED(scope)` and the widening; its second run (14:36:52Z) and rows 2 to 4 pass.
+
+### Hand-off claims compared with runs
+There is no separate hand-off file. Claims are taken from the Lead's request (Implementer: 251 pass), `green-S8b1.log`, `red-S8b1.log` and `REVIEW-S8b1.md`.
+
+| Claim | Recorded run | Result |
+|---|---|---|
+| Implementer: 251 tests pass | rows 2, 3 | matches: 251 passed, 0 failed, 7 ignored |
+| S8a's 224 plus the new tests | row 3 vs `test-S8ag2.log` | matches: +27 = 4 + 3 + 7 + 13, no other target changed |
+| Green log: fmt, clippy `-D warnings`, `Cargo.lock` unchanged | rows 2, 7 | matches |
+| Green log: code numstat after the widening | row 8 | matches line for line |
+| Red log: test-file hashes, append-only `tests.lock` (17 earlier lines unchanged, 4 appended) | row 1; `red-S8b1.log` sections | matches (21 OK; the 4 hashes equal the red log's) |
+| Red log: each new test failed for its stated reason | row 9 reading | matches, with two notes: `..._b4_case_object_...` passed at red; B5 red exists only on scratch copies (compile error in copy A, assertion failures against a stub in copy B) |
+| Contract: `pins check` exits 0 with four active verifiers; loader refuses duplicate active ids | rows 4b, 5 | matches |
+| B5: `zkd run`'s `matrix.json` writer refuses a non-`/3` document and writes nothing; `ResultMatrix::new` stays and its doc comment says so | row 4d (3 behavioural tests and the source-text test); read of `matrix.rs:306-310` and the `runcmd.rs` diff | matches for the tested inputs. `run` itself was not executed (forbidden before S9) |
+| AC9: `zkd report` still renders the historical `/2` file | rows 4c (`..._control_historical_v2_...`), 6 | matches (exit 0, `report.json` identical) |
+| AC15 and gates: root `Cargo.lock`, adapter lockfiles, `Cargo.toml`, `EVIDENCE_NOTICE`, `G_ZK_STATUS`, reports, schemas, pins unchanged | row 7 | matches |
+| REVIEW-S8b1 D1: `circuit.rs` and `flavour.rs` each gain one doc sentence | row 8 | **confirmed** (open for the user at sign-off) |
+| REVIEW-S8b1 D8: a locked test uses `"zero_knowledge"` as a fake unknown key | read: `crates/zkd-report/tests/matrix_strict_parsing.rs:538`, the only occurrence in that file | confirmed; left to the Claims auditor |
+| REVIEW-S8b1: "Both ran `cargo test --offline` on the touched crates (pass)" | none in `work/CSK-003/logs/` (the review says the logs are in their session scratchpad; unattributed `test.log` and `core.log` files exist there and were not used) | **unbacked by any recorded run**; rows 3 and 4 show the same crates pass now, but those are the Verifier's runs |
+| REVIEW-S8b1 security: "every hostile input tried is refused, no panic or unbounded work in the new readers" | rows 3, 4 cover the locked tests' hostile inputs only | partly backed: the inputs the reviewer tried are not recorded; "no unbounded work" was not measured by any run |
+| REVIEW-S8b1 security: "the B5 refusal path writes nothing" | row 4d (`..._refusal_creates_nothing_and_keeps_an_existing_matrix_json`, `..._writer_refuses_incomplete_documents_and_writes_nothing`) | matches for the 20 incomplete documents the test builds |
+| REVIEW-S8b1: spec review found no correctness finding; neither reviewer ran `zkd run`, a verifier or the network | none (review conclusions, not runs) | not checkable by a run |
+
+No discrepancy found between a claim and a run, apart from the unbacked reviewer test runs and the unmeasured "no unbounded work" above.
+
+### Findings for the Lead (no code or test changed)
+1. **D1 is real**: `circuit.rs` and `flavour.rs` each carry one doc sentence beyond the Deserialize swap and its `use` line, against the widening's "No other change to those files". It does not change behaviour. It is the user's call at sign-off.
+2. **One red test was already green**: `matrix_strict_parsing` `..._b4_case_object_with_an_unknown_key_is_refused` passed before any S8b-1 code. It is coverage, not evidence that S8b-1 changed the case object.
+3. **B5's red is on a model, not on the repo tree.** The assertion failures were measured against a scratch-only stub that copies today's unguarded write. The final source-text test (`..._run_reaches_matrix_json_only_through_the_guard`) reads `runcmd.rs` text; a `matrix.json` path built another way would pass it (its own doc comment says so).
+4. The reviewers' test runs are not recorded in `work/` (claims table).
+5. Still open from earlier steps, unchanged here: REVIEW-S8b1 D2 to D4 (`Cell` accepts missing `required_flavour`, `oracle_verdict`, `reject_kind`, `cpu_instructions`, `memory_bytes`; cell `oracle_verdict` accepts `crash`/`unsupported`; schema patterns not checked; all ZKD-026), D5 (adapter protocol objects accept unknown keys), D6 (non-atomic `matrix.json` write that follows a symlink; S9), A14 and B3 (report escaping; S10), the carried `role` line, and the `serde_json` advisories (separate ticket, user decision).
+
+### Not run, and why
+- `zkd run` (any profile), any verifier or adapter against any proof, the forgery replay, `fetch-forgery.sh` and its 5 ignored tests: forbidden for this step by the Lead's instructions; `zkd run` is also forbidden before S9 by the contract. So `write_matrix_json` was tested only as a function, never through a real run. **Nothing here verified any proof or any artefact.**
+- `cargo audit`: the user decided on a separate `serde_json` ticket; lockfiles unchanged (row 7). Last result: S8af rows 11 and 12.
+- Anything networked: all cargo commands ran offline (`--offline` or `CARGO_NET_OFFLINE=true`).
+- `bash scripts/zk-diff-harness/build-adapters.sh --check` and full adapter builds or probe Wasm SHA-256s: `adapters/` is unchanged (row 7) and `check.sh` ran `cargo check --locked` on all 4 adapters (row 2).
+- The `jsonschema` validation and synthetic `/3` inputs through the `zkd report` CLI (S8af rows 8 and 9): not asked for; the locked `matrix_strict_parsing` tests cover the refusals at the library level.
+- Re-running the red state: the red log was read, not repeated (instructions). The B5 scratch copies were not rebuilt.
+- Toolchain, OZ checkout and CRS checks (`native` tests, `reproduce-vks`), `cargo mutants` (S12), fuzzing (M12), a clean checkout, a second machine or CI.
+- The reviews and the claims audit were not repeated.
+
+### What a green result here does not establish
+- Anything about any verifier, any proof or the PR #38 artefact. No proof was verified. This is no soundness, zero-knowledge, audit or "no forgery found" evidence. G-ZK stays closed.
+- That `zkd run` writes a complete `/3` document. The writer refuses an incomplete one when called directly; whether `run` builds a complete one (profile wiring, REVIEW-S8a A5) is untested until S9. B5 is guarded at one writer only: any other path that serialises a matrix is not covered (contract limit).
+- That the matrix reader matches the schema. Unknown keys and one-key-object enum forms are refused, and the B6 formats are checked, but missing cell fields, `oracle_verdict` values and the other schema patterns are not (D2 to D4, ZKD-026). The hostile inputs are those in the locked tests; no fuzzing.
+- That regression rows are right. B6 checks only the format of `artefact_id`, `artefact_sha256` and `source_rev`, not that they equal the pinned values; a row whose verdict differs from its expectation is not yet a violation; unpublished verifiers are not filtered (all S8b-2).
+- That the pins loader is fully strict. It refuses a repeated active id; other pins checks are what they were before.
+- That `report.md` is safe to publish (A14, B3 open; S10).
+- That the ticket, AC9 or AC15 as a whole is complete: S8b-2 to S12 remain. The ticket is not marked done.

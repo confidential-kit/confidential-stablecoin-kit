@@ -134,7 +134,9 @@ Every code step runs red (Test author), then green (Implementer), then review (S
 | S6 | Implementer | Re-pin `nethermind_pr38` to the fixed head (AC3); the lockfile diff is reviewed as a dependency change, not counted in lines | ~40 plus lockfile | S0, S5 |
 | S7 | Test author, Implementer | `forgeries.json` and `fetch-forgery.sh` with verify-before-use (AC7, first half) | ~90 | A2, S1 |
 | S8a | Test author, Implementer | Schema `/3` and `regressions[]` rows, `zkd report` reads `/2` and `/3` (AC9) | ~100 | S4 |
-| S8b | Test author, Implementer | Regression family in `zkd run`, publication filter, exit 4 (AC7, second half) | ~100 | S7, S8a |
+| S8b-1 | Test author, Implementer | Strict parsing of the matrix (C10; review items A10, B4, B5, B6, C4). A10: `Verdict`, `Expectation`, `RejectKind`, circuit and flavour parse from JSON strings only; `case` only as the string `"positive"` or `{"negative": "<name>"}`; a test per type refuses the `{"x":null}` form. B4: `deny_unknown_fields` on `Cell`, `VerifierRecord`, `WitnessHidingRow` and `ResultMatrix` (SPEC 3.4 unknown-key rule); one extra-key test per object, the `case` object included. C4: an explicit `null` for `prover_profile` or `regressions` in a `/2` file is refused. B6: a `RegressionRow` with an empty `artefact_id`, an `artefact_sha256` that is not 64 lower-case hex, or a `source_rev` that is not 40 lower-case hex is refused in code, as the schema does. B5, decision **restrict** (not rename, not remove): `ResultMatrix::new` stays, because its caller `crates/zkd-cli/tests/notice.rs` (ZKD-001, not in this contract's files in scope) uses it on purpose as a `/2` fixture; the code that writes `matrix.json` for `zkd run` (`crates/zkd-cli/src/runcmd.rs`) refuses, writing nothing, any document that is not `/3` with `prover_profile` and `regressions` present (test: hand it `ResultMatrix::new(..)`); the doc comment on `new` says so. Also the 2026-12-02 carried S8b line, first half: the pins loader refuses duplicate active verifier ids | ~100 | S8a |
+| S8b-2 | Test author, Implementer | Report enforcement of regression rows (review items A6 report half, A7, C1, C3, C5). A6: a row whose `verdict` differs from its `expected` is a violation, listed under Violations; each row's `expected` must equal SPEC 3.3 for its verifier and artefact, and `artefact_id` and `source_rev` must equal an artefact's `id` and `rev` in `pins/zk-diff-harness/forgeries.json`; `artefact_sha256`: compared with the pinned combined value in SPEC 2.4 ("Pinned combined value"; resolved 2026-12-07, option (a)). A7 + C3: `zkd report` refuses a matrix with a row whose verifier is not in that artefact's `publish_verdicts_for`. C1: "Violations: None recorded." appears only when no cell and no regression row is a violation. C5: the escaping comment in `crates/zkd-report/src/lib.rs` claims only what the escaping covers. Needs a Rust loader for `forgeries.json` in `crates/zkd-core/src/pins.rs` (none exists yet; unknown keys refused, C10) | ~100 | S8b-1, S7 |
+| S8b-3 | Test author, Implementer | AC7, second half, as written: regression family in `zkd run`, publication filter, exit 4. Also the 2026-12-02 carried S8b line, second half: the adapter's `info.verifier` must equal the requested id. Tested with fake verifiers only; **no real `zkd run`** (none before S9) | ~100 | S8b-2 |
 | S8c | Test author, Implementer | `zkd forgery replay --private` (AC8) | ~80 | S8b |
 | S9 | Test author, Implementer | Patched profile in pins and script, help-text capture for the patched bb (AC6) **[moved to M3b]**; `--prover-profile` with the stock values (AC9); uninformative-cell flag (AC10, stock part) | ~100 (less after the move) | S4, D3 (settled: (c)) |
 | S10 | Test author, Implementer, Claims auditor | "What this run cannot catch" section in `zkd-report`, PITCH and README wording, old-run `NOTICE.md` (AC12, AC13) | ~100 | S8b |
@@ -142,6 +144,13 @@ Every code step runs red (Test author), then green (Implementer), then review (S
 | S12 | Verifier | `cargo mutants` (AC14), if approved | 0 code, plus tests for any survivor | S8b, S4 |
 
 If a step grows well past about 100 lines, the Lead splits it before starting.
+
+- **Step split, 2026-12-07 (Lead):** S8b split into S8b-1, S8b-2 and S8b-3. No acceptance criterion changed. "S8b" in the "Waits for" column of later rows means all three.
+- **Open before the S8b-2 red step (Spec owner, 2026-12-07). Resolved 2026-12-07 by option (a)** (user, see "Re-approval"): the combined value is pinned in SPEC 2.4, "Pinned combined value", with its definition, source and the S8b-2 report rule and S8b-3 run rule. The original note follows. `regressions[].artefact_sha256` is the SHA-256 of `vk || proof || public_inputs` (SPEC 3.4). `forgeries.json` pins one SHA-256 per file, and neither it nor SPEC 2.4 records a combined value. So `zkd report` cannot check this field against the pins by lookup. Options:
+  - (a) the Lead measures the combined value from the verified cache and records it in `UPSTREAM-FACTS.md` (command and output); the Spec owner adds it to SPEC 2.4 (not to `forgeries.json`, whose shape the locked `crates/zkd-core/tests/forgery_pins.rs` fixes); the report compares the field with it;
+  - (b) `zkd report` checks only the field's format (S8b-1, B6), and the hash check against the pinned bytes moves to S8b-3, where `zkd run` computes the field from the verified files.
+
+  The Lead or the user picks one before S8b-2's red step. No value is written here.
 
 ## Files in scope
 Anything not listed here is out of scope.
@@ -193,6 +202,10 @@ None are written yet. Per the Lead, they land after M2 is committed and after S0
     - I5 extended: scratch output lives under `.cache/zk-diff-harness/`;
     - new I7: no forgery bytes are produced by our code, and artefacts are used only after the pinned SHA-256 matches;
     - new I8: private-first results are never written outside `.cache/zk-diff-harness/private/`.
+
+**Landed 2026-12-07 (Spec owner, before S8b-1)** in SPEC 3.4, first paragraph only. It names `/3` as the shipped schema and `/2` as historical (rendered by `zkd report` without upgrading it: only `report.md` and `report.json` are written to the output directory, no `/3` fields are written into a `/2` document and `matrix.json` is not written; the output directory is not checked against the input's location; not validated against the shipped schema), fixes the schema path, and states that every matrix object refuses unknown keys (review findings A13 and B4). No table changed. The `/2` clause was reworded on 2026-12-07 after claims-audit finding E2 (it said "read-only").
+
+**Landed 2026-12-07 (Spec owner, before S8b-2)** in SPEC 2.4, prose only (a "Pinned combined value" paragraph after the facts list): the combined `vk || proof || public_inputs` SHA-256 of `pr38_libra_forged` from the UPSTREAM-FACTS S8b addendum, the S8b-2 report rule and the S8b-3 unchanged-bytes rule (user option (a)). The 2.4 table and `forgeries.json` are unchanged.
 
 No CRYPTO-SPEC or THREAT-MODEL exists for the harness. None is created by this ticket.
 
@@ -248,17 +261,32 @@ None. The statement checklist (C5) lists the relations each engine operation mus
 - **S8a/S9 (S4 review):** `differential.rs` `expected_for_valid_proof` is removed or delegates to `sik_zkd_core::profile`.
 
 From the S8a reviews (added 2026-12-06 by the Lead; see `REVIEW-S8a.md`):
-- **S8b:** a regression verdict that differs from expected is a violation and shows under Violations; expected value, artefact id, hash and rev are checked against the pins; `zkd report` refuses rows for verifiers outside `publish_verdicts_for`; all verdict-deciding enums parse from strings only; SPEC 3.4 first paragraph names `/3`.
+- **S8b:** split into three rows of the Steps table (see the step-split note there). Each carried item is in exactly one row:
+  - S8b-1: A10, B4, B5, B6 and C4, plus the duplicate-active-id half of the 2026-12-02 S8b line;
+  - S8b-2: A6 (report half), A7, C1, C3 and C5;
+  - S8b-3: AC7 second half, plus the adapter-identity half of the 2026-12-02 S8b line.
+
+  A13 (SPEC 3.4 first paragraph names `/3`) landed on 2026-12-07, before S8b-1, by the Spec owner. The same edit states the unknown-key rule that B4 enforces.
+- **S10:** B3 (Unicode bidi, zero-width and line-separator characters reach `report.md` unchanged) is owned by S10 together with A14, as one escaping step, test first.
+- **S10 (Spec owner):** B7. The Spec owner decides in S10 whether adding the pins `role` to the verifier record stays `zkd-result-matrix/3` or needs a new schema version.
 - **S8c:** the AC8 tracked-tree search includes the combined `vk || proof || public_inputs` SHA-256.
 - **S9:** the `differential.rs` line above is owned by S9. No `zkd run` before S9 lands.
 
 ## Re-approval (AC2, shape change)
 - 2026-12-04, user (approval question in the session): the verifier API change found in S6 and the `probe/src/lib.rs` edit are approved.
 
+- 2026-12-07, user (approval questions in the session): (1) artefact hash option (a): the combined `vk || proof || public_inputs` SHA-256 is measured by the Lead (UPSTREAM-FACTS S8b addendum), added to SPEC 2.4 by the Spec owner, `forgeries.json` keeps its shape, and the report compares rows to it in S8b-2; (2) B5 'restrict': the `matrix.json` writer for `zkd run` refuses anything but a complete `/3` document and writes nothing, `ResultMatrix::new` stays for the `/2` fixture; (3) the 2026-12-02 carried line: duplicate active verifier ids refused in S8b-1, adapter identity (`info.verifier` equals the requested id) in S8b-3. The S8b split itself changes no acceptance criterion.
+
+- 2026-12-07, user (approval question in the session): the SPEC 2.4 fail-closed rule is kept: `zkd report` refuses a regression row whose `artefact_id` has no pinned combined value.
+
+- 2026-12-07, user (approval question in the session, after the Implementer's `BLOCKED(scope)` in S8b-1): files in scope widened for S8b-1 only: `crates/zkd-core/src/circuit.rs` and `crates/zkd-core/src/flavour.rs`, limited to replacing the derived `Deserialize` of `CircuitId` and `ProofFlavour` with the string-only reader (`deserialize_key`) used for verdicts. No other change to those files.
+
 ## Approved changes to locked tests
 - 2026-12-04, user (ran the edit themselves): `crates/zkd-core/tests/prover_profile.rs` line 56 `.iter().copied().collect()` -> `.to_vec()` (clippy `iter_cloned_collect`); same assertion; `tests.lock` hash updated.
 
 ## What these checks cannot catch
+- **The S8b-2 hash check shows naming, not delivery.** It compares `artefact_sha256` with a constant the Lead measured once (SPEC 2.4). It shows the matrix names the pinned bytes, not that those bytes reached the verifier; that rests on the S8b-3 run rule (bytes presented unchanged) and its test.
+- **The pinned combined value lives in SPEC prose, not a table.** The S8b-2 test must compare the code's constant with that SPEC paragraph (C9), or the two can drift.
 - **One artefact is not a class.** Replaying one published forgery shows how each verifier treats those exact bytes. It does not show that a verifier rejects other forgeries of the same class, for example one built against that verifier's own transcript or VK. A verifier with the same Libra flaw can still reject this artefact for an unrelated reason (proof length, VK parsing, transcript differences). So **"Perch rejects the artefact" does not mean "Perch does not have the flaw"**.
 - **The fix itself is not exercised.** The fixed pin most likely rejects the old-format forgery on format or length alone. Unless upstream publishes a forgery attempt in the new format, nothing here tests the A(1) = 0 check. Fixed-pin `reject` is a format result, not a soundness result.
 - **Byte mutations still cannot build algebraically consistent forgeries.** A clean negative suite, under either profile, is not evidence of soundness.
@@ -271,6 +299,7 @@ From the S8a reviews (added 2026-12-06 by the Lead; see `REVIEW-S8a.md`):
 - **No zero-knowledge evidence.** The witness-hiding statistic is unchanged and is not evidence of zero-knowledge. G-ZK stays closed.
 - **The fixed pin's honest path is untested (partial delivery, added 2026-12-01).** With the patched prover moved to M3b, no honest fixed-format ZK proof is run against `nethermind_pr38` in M3. Its ZK cells are expected `reject` and flagged uninformative, so M3 cannot show that the fixed verifier accepts valid ZK proofs, nor that its ZK negative cells mean anything.
 - **Fake verifiers.** The unit tests use fake verifiers. Only the S11 runs touch real verifiers, and only for the pins and profiles listed.
+- **B5 is guarded at one writer only** (S8b-1). `ResultMatrix::new` still builds a `/2` document. The guard covers the code that writes `matrix.json` for `zkd run`. In the same function, `report.json` (the same `to_json` output) and `report.md` have no check of their own; they are protected only by being written after the guard, and the source-text test looks only for the literal `"matrix.json"`. Any other path that serialises a matrix is not covered.
 - **The `native.rs` scratch-path test reads source text** (S2 review F2). Its tests are `#[ignore]`d (they need nargo and bb), so a string-literal check stands in for a run; a dead literal plus a different real path would pass. The S11 runs, with `git status --porcelain`, are the real check.
 
 ## Out of scope

@@ -76,7 +76,15 @@ None. (Programme-doc requests are listed in the scaffold report: `docs/THIRD_PAR
 - Scaffold gives: crash classification for non-zero exit, unparseable output, missing binary.
 - Do: wall-clock timeout (default 120 s, configurable) that kills the child and reports `crash` with "timeout"; capture the first 4 KiB of stderr into `detail` for crashes; Linux `ulimit -v` style address-space cap via `pre_exec`-free means (`prlimit` command wrapper or a documented env var honoured by adapters) so a runaway verifier cannot exhaust the machine; tests with `sh` fakes for hang, abort (`kill -SEGV $$`), huge output.
 - Acceptance: new tests for timeout, signal exit, 10 MB stdout; no test sleeps longer than 3 s.
-- Test: `cargo test -p sik-zkd-verifiers`. Status: DONE (2026-11-08) timeout + kill, bounded stdout (1 MiB) and stderr (4 KiB, in crash detail), signal named, self-reported crash refused; tests for hang, SIGSEGV, 10 MB stdout.
+- Test: `cargo test -p sik-zkd-verifiers`. Status: DONE (2026-11-08) timeout + kill, bounded stdout (1 MiB) and stderr (4 KiB, in crash detail), signal named, self-reported crash refused; tests for hang, SIGSEGV, 10 MB stdout; reopened 2026-12-07 (CSK-005).
+
+- Reopened 2026-12-07 as CSK-005: the timeout killed only the direct child, so a grandchild holding the output pipes kept `verify` waiting (reproduced on Fedora, `work/CSK-005/logs/red.log` AC2 [P 2026-12-07]; the ubuntu-24.04 CI failure is attributed to dash as `/bin/sh` forking `sleep` [I] until CSK-005 AC9). See `work/CSK-005/`.
+- CSK-005 claims follow-ups (Info, 2026-12-07): F9, the locked test header and the CSK-005 title say "stops the whole process group"; SPEC now says the group is sent `SIGKILL` with exceptions (needs a user-run locked-test edit). F10, I9 lists a traced process as an exception to "has been sent `SIGKILL`"; it is sent the signal but may not die, so the clause belongs in the slow-death caveat (frozen SPEC: Spec owner and user approval). K5, the drop-guard comments in all three CSK-005 locked test files ("nothing a test starts outlives it") overstate: the guard tries for 2 s and finds only processes still in the scratch directory (user-run locked-test edit, fold with F9).
+- Follow-up (CSK-005 D2, TODO): a descendant that closes its pipes and outlives an adapter's NORMAL exit is not stopped; decide whether to signal the group after every request (pid-reuse risk to weigh).
+- Follow-up (CSK-005 R7, TODO): host threads, fds and request memory stay held while a descendant keeps an adapter pipe open, and can accumulate across one run's requests (SPEC 3.2 "Not guaranteed").
+- Follow-up (CSK-005 R9, TODO): an `info()` timeout reports "bad info reply" without saying "timeout".
+- Follow-up (CSK-005 R10, TODO, existed before): the timeout detail uses whole seconds, so sub-second timeouts read "timeout after 0s".
+- Follow-up (CSK-005 R11, TODO, existed before): raw stderr bytes (NUL, control, escape sequences) are copied unescaped into `detail`; `info()` accepts an Info reply whatever the exit status.
 
 ## M1: three verifiers, one circuit, first report
 

@@ -16,7 +16,7 @@ Inputs: `work/CSK-005/ROOT-CAUSE.md` (Lead, 2026-12-07); `crates/zkd-verifiers/s
 | Ubuntu's `/bin/sh` is dash and forks a lone simple command instead of exec'ing it | Mechanism (a grandchild holding the output pipes keeps `verify` waiting until it exits): [P 2026-12-07: logs/red.log AC2, 30.01 s on Fedora]. The dash cause (dash is `/bin/sh` on ubuntu-24.04 and forks a lone simple command): still [I] per ROOT-CAUSE.md, not reproduced on dash |
 | bash forks `sleep` in `sh -c "sleep 30; true"` (only a last simple command may be exec'd), so that form makes a grandchild under bash and dash | bash: [P 2026-12-07: logs/red.log AC2, 30.01 s on Fedora, bash as `/bin/sh`]; dash: [I] until AC9 |
 | `/usr/bin/kill` and `/usr/bin/setsid` exist on this machine | [P 2026-12-07: file listing by the Spec owner] |
-| ubuntu-24.04 runner has `/usr/bin/kill` (procps) and `/usr/bin/setsid` (util-linux) | [I]; settled by the CI run (AC9) |
+| ubuntu-24.04 runner has `/usr/bin/kill` (procps) and `/usr/bin/setsid` (util-linux) | [I]; AC9 green on run 47893624824 (2026-12-07), so the group signal path ran there, but the log does not print the `kill` version |
 | `kill` (util-linux and procps) signals a whole process group when given a negative id after `--` | [I]; settled by AC3 on Fedora and by CI on Ubuntu |
 | `std::os::unix::process::CommandExt::process_group` is stable and safe on the pinned Rust 1.97.1 (stabilised in 1.64) | [I]; the Implementer confirms against the 1.97.1 docs |
 | Linux default pipe capacity is 65,536 bytes | [I: pipe(7)]; AC5 uses a request far larger than that |
@@ -46,7 +46,7 @@ Every option starts the adapter with `process_group(0)` (std, safe), so the adap
 ## Approvals the user must give (each line separate)
 - [x] **A1. Contract.** Approve this contract (Tier A; no code before it).
 - [x] **A2. Decisions D1-D5**: the defaults, or the named alternatives.
-- [ ] **A3. CI evidence.** Only the user commits and pushes. After the push, either the user pastes the `check` run URL and result, or the user allows the Lead or Verifier to read it with `gh run list` / `gh run view --log` (a read-only network call).
+- [x] **A3. CI evidence.** Only the user commits and pushes. After the push, either the user pastes the `check` run URL and result, or the user allows the Lead or Verifier to read it with `gh run list` / `gh run view --log` (a read-only network call). Recorded by the Lead: 2026-12-07, CI run 47893624824 at fd1800a on ubuntu-24.04 green (EVIDENCE.md "AC9"); in the sign-off answer (2026-12-07, approval question in the session) the user chose "Sign off, commit, push", authorising the Lead to commit, push as dev-mary-patience and read the `check` run.
 - [ ] **A4. Only if D1 = B.** Adding `rustix` (version and features named by the Implementer before red), the crates.io fetch, and the `Cargo.lock` change; the Security reviewer checks licence and advisories.
 - [ ] (declined) **A5. Optional.** Installing `cargo-mutants` (network) for AC11. Default: not installed; AC11 falls back to the deleted-check table and the gap is listed.
 - [x] **A6. Fix round (2026-12-07).** Approve the "Fix round (2026-12-07)" subsection under "Acceptance criteria", the SPEC 3.2 / I9 fix-round amendment (PROVISIONAL until then), and the `tests.lock` change it needs (one added line for a new test file; the locked file is not edited).

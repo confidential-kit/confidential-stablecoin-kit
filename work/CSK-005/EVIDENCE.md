@@ -263,3 +263,6 @@ crates/zkd-verifiers/tests/timeout_exit_and_stderr.rs: OK
 git diff aeded25 -- crates Cargo.toml Cargo.lock | sha256sum: 7f29199ecc247b7f1aca4c1cc7a8223c0b1cacf42d8554020bea3ab7045bc8c0
 ```
 No code, test or tests.lock change since the run; no result above depends on these documents.
+
+## AC9: CI on ubuntu-24.04 (recorded by the Lead, 2026-12-07)
+GitHub Actions run 47893624824, workflow `check`, commit fd1800a, runner image ubuntu-24.04: conclusion `success` [P 2026-12-07: `gh run list`, `gh run view --log`]. In the log: 265 passed, 0 failed across all test binaries; `process_group_timeout` (AC2-AC7), `timeout_fix_round` (R3, R6) and `timeout_exit_and_stderr` (AC13, AC14) all `ok`; `tests::hang_is_killed_and_reported_as_timeout` `ok` (it failed after 30 s in runs 47827220153, 47834995454 and 47848754458). The log does not print what `/bin/sh` is, so "dash on the runner" stays [I] (Ubuntu default), but the fix is now shown on the host where the bug appeared. One CI run only; not a timing bound under load.

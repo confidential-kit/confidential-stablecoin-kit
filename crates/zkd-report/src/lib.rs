@@ -8,6 +8,8 @@ use sik_zkd_core::flavour::ProofFlavour;
 use sik_zkd_core::matrix::{
     CaseKind, Cell, Expectation, MATRIX_SCHEMA_VERSION, MATRIX_SCHEMA_VERSION_V2, ResultMatrix,
 };
+use sik_zkd_core::pins::ForgeryPins;
+use sik_zkd_core::profile::expected_for_regression;
 use sik_zkd_core::verifier::{Verdict, VerifierId};
 use sik_zkd_harness::budget;
 use sik_zkd_harness::stats::WITNESS_HIDING_DISCLAIMER;
@@ -41,6 +43,53 @@ fn check(m: &ResultMatrix) -> Result<()> {
         return Err(ZkdError::InvalidInput(
             "matrix is missing the mandatory evidence notice or G-ZK status".into(),
         ));
+    }
+    Ok(())
+}
+
+/// The `zkd report` row checks (SPEC 3.4 "Regression-row checks"): every `regressions[]` row
+/// must name an artefact pinned in `forgeries` with its `rev`, carry that artefact's combined
+/// SHA-256 from `combined` (an artefact with no entry there is refused, SPEC 2.4), name a
+/// verifier in that artefact's `publish_verdicts_for` (SPEC 5a) and the SPEC 3.3 regression
+/// expectation for that verifier and artefact. Comparisons are exact. A `/2` matrix and
+/// `regressions: []` pass. Not run by [`to_markdown`] or [`to_json`]; the `zkd report` command
+/// runs it before it creates or writes anything. Does not check the set of rows (completeness,
+/// repeats) or the verdicts.
+pub fn check_regressions(
+    m: &ResultMatrix,
+    forgeries: &ForgeryPins,
+    combined: &[(&str, &str)],
+) -> Result<()> {
+    for (i, r) in m.regressions.iter().flatten().enumerate() {
+        let refuse = |field: &str, why: &str| {
+            Err(ZkdError::InvalidInput(format!(
+                "regressions[{i}] ({}, artefact {:?}): {field} {why}",
+                r.verifier.key(),
+                r.artefact_id
+            )))
+        };
+        let Some(a) = forgeries.artefacts.iter().find(|a| a.id == r.artefact_id) else {
+            return refuse("artefact_id", "is not pinned in forgeries.json");
+        };
+        if r.source_rev != a.rev {
+            return refuse("source_rev", "is not the pinned rev of the artefact");
+        }
+        match combined.iter().find(|(id, _)| *id == r.artefact_id) {
+            None => return refuse("artefact_sha256", "has no pinned combined value (SPEC 2.4)"),
+            Some((_, v)) if r.artefact_sha256 != *v => {
+                return refuse("artefact_sha256", "differs from the pinned combined value");
+            }
+            Some(_) => {}
+        }
+        if !a.publish_verdicts_for.contains(&r.verifier) {
+            return refuse("verifier", "is not in the artefact's publish_verdicts_for");
+        }
+        if expected_for_regression(r.verifier, &r.artefact_id) != Some(r.expected) {
+            return refuse(
+                "expected",
+                "differs from the SPEC 3.3 regression expectation",
+            );
+        }
     }
     Ok(())
 }

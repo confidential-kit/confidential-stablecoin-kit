@@ -94,3 +94,15 @@ pub fn valid_proof_label(
 ) -> &'static str {
     row(verifier, flavour, profile).1
 }
+
+/// The SPEC 3.3 "Regression expectations" table: what `verifier` should do with the published
+/// artefact `artefact_id` (SPEC 2.4). `None` for any pair not in the table, including every
+/// verifier outside the artefact's public rows (`perch_zk`, `nethermind_main`; SPEC 5a). Exact
+/// match on the id: no case folding, no trimming (C10).
+pub fn expected_for_regression(verifier: VerifierId, artefact_id: &str) -> Option<Expectation> {
+    match (verifier, artefact_id) {
+        (VerifierId::NethermindPr38Vulnerable, "pr38_libra_forged") => Some(Expectation::Accept),
+        (VerifierId::NethermindPr38, "pr38_libra_forged") => Some(Expectation::Reject),
+        _ => None,
+    }
+}

@@ -11,6 +11,18 @@ use std::collections::{BTreeMap, BTreeSet};
 const TOOLCHAIN_JSON: &str = include_str!("../../../pins/zk-diff-harness/toolchain.json");
 const CIRCUITS_JSON: &str = include_str!("../../../pins/zk-diff-harness/circuits.json");
 const VERIFIERS_JSON: &str = include_str!("../../../pins/zk-diff-harness/verifiers.json");
+const FORGERIES_JSON: &str = include_str!("../../../pins/zk-diff-harness/forgeries.json");
+
+/// `(artefact id, combined SHA-256)` pairs: SHA-256 of `vk || proof || public_inputs`, as
+/// presented to the verifier, of each pinned artefact that has a SPEC 2.4 combined value (today
+/// `pr38_libra_forged` only). Copied from SPEC 2.4 "Pinned combined value" (the only place in
+/// code that holds it, CSK-003 AC8); a test keeps the two equal (C9). `zkd report` compares every
+/// regression row's `artefact_sha256` with it and refuses a row naming any other artefact
+/// (SPEC 3.4).
+pub const PINNED_COMBINED_SHA256: &[(&str, &str)] = &[(
+    "pr38_libra_forged",
+    "67dce9b3e64cb4fb8d7d383eecbc46307b7dcf84bf3364bf6f847b58c0ae4f53",
+)];
 
 /// One downloadable, hash-pinned release asset.
 #[derive(Debug, Clone, Deserialize)]
@@ -154,6 +166,59 @@ fn distinct_active_ids<'de, D: serde::Deserializer<'de>>(
     Ok(active)
 }
 
+/// One pinned file of a forgery artefact (SPEC 2.4). Unknown keys are refused (C10).
+/// Value formats are not checked by this loader (SPEC 2.4 "Unique ids and the Rust loader": the
+/// role, one-per-role, repeated-id and path rules arrive in CSK-003 step S8b-3a); the committed
+/// file is checked by the locked test `crates/zkd-core/tests/forgery_pins.rs`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForgeryFile {
+    /// `proof`, `public_inputs` or `vk`.
+    pub role: String,
+    /// Path relative to the repository root at the artefact's `rev`.
+    pub path: String,
+    /// Lower-case hex SHA-256 of the file.
+    pub sha256: String,
+}
+
+/// One published third-party forgery artefact (SPEC 2.4). Unknown keys are refused (C10).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForgeryArtefact {
+    /// Stable artefact id (the `artefact_id` of regression rows).
+    pub id: String,
+    /// Source repository URL.
+    pub repo: String,
+    /// Pinned upstream commit the files are fetched from (the `source_rev` of regression rows).
+    pub rev: String,
+    /// Commit upstream demonstrated the artefact against.
+    pub demonstrated_against: String,
+    /// Verifiers whose verdicts on this artefact may be published (SPEC 5a). Known ids only,
+    /// from JSON strings only.
+    pub publish_verdicts_for: Vec<VerifierId>,
+    /// Free-text note.
+    pub note: Option<String>,
+    /// The pinned files.
+    pub files: Vec<ForgeryFile>,
+}
+
+/// `pins/zk-diff-harness/forgeries.json` (SPEC 2.4). Unknown keys are refused (C10).
+/// Value formats (schema, date, `repo` form, hex shapes) are not checked by this loader (SPEC 2.4
+/// "Unique ids and the Rust loader"); the committed file is checked by the locked test
+/// `crates/zkd-core/tests/forgery_pins.rs`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForgeryPins {
+    /// `zkd-pins-forgeries/1`.
+    pub schema: String,
+    /// Date the pins were read (`YYYY-MM-DD`).
+    pub checked_on: String,
+    /// Free-text note.
+    pub note: Option<String>,
+    /// The pinned artefacts.
+    pub artefacts: Vec<ForgeryArtefact>,
+}
+
 fn parse<T: for<'de> Deserialize<'de>>(name: &str, text: &str) -> Result<T> {
     serde_json::from_str(text).map_err(|e| ZkdError::Pins {
         path: name.to_string(),
@@ -174,6 +239,11 @@ pub fn circuits() -> Result<CircuitPins> {
 /// Load `pins/zk-diff-harness/verifiers.json`.
 pub fn verifiers() -> Result<VerifierPins> {
     parse("pins/zk-diff-harness/verifiers.json", VERIFIERS_JSON)
+}
+
+/// Load `pins/zk-diff-harness/forgeries.json`.
+pub fn forgeries() -> Result<ForgeryPins> {
+    parse("pins/zk-diff-harness/forgeries.json", FORGERIES_JSON)
 }
 
 /// Platform key for the current host as used in `pins/zk-diff-harness/toolchain.json`, or `None` if unsupported.

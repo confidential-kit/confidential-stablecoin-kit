@@ -731,3 +731,290 @@ No discrepancy found between a claim and a run, apart from the unbacked reviewer
 - That the pins loader is fully strict. It refuses a repeated active id; other pins checks are what they were before.
 - That `report.md` is safe to publish (A14, B3 open; S10).
 - That the ticket, AC9 or AC15 as a whole is complete: S8b-2 to S12 remain. The ticket is not marked done.
+
+## Step S8b-2a (pins side of the regression-row checks)
+
+Written by the Verifier (ENGINEERING section 4, step 7). It describes one tree, the one below. The runs are the `evidence-s8b2a-*.log` files in `work/CSK-003/logs/` (git-ignored). The helper scripts are in `work/CSK-003/logs/s8b2a-evidence-scripts/`. The Test author's and Implementer's logs (`red-s8b2a.log`, `reference-*-s8b2a.*`, `green-s8b2a*.log`, `gaps-s8b2a.log`, `mutants-s8b2a-gaps.log`) were read, not re-run or overwritten. After row 2, `run.sh` was changed to also write the load average into each log's header and footer; the logs of rows 0 to 2 do not have it. The header line at the top of this file was not updated; the Verifier only appended this section.
+
+### Tree and times
+- HEAD `bb0a41fca99cb0d9e5e1257bdd83ef1d5f22ea42` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain`, the same before and after the runs (this file aside):
+```
+ M crates/zkd-cli/src/main.rs
+ M crates/zkd-core/src/pins.rs
+ M crates/zkd-core/src/profile.rs
+ M crates/zkd-report/src/lib.rs
+ M docs/zk-diff-harness/SPEC.md
+ M work/CSK-003/CONTRACT.md
+ M work/CSK-003/tests.lock
+?? crates/zkd-cli/tests/report_regression_checks.rs
+?? crates/zkd-cli/tests/report_render_before_create.rs
+?? crates/zkd-core/tests/forgery_pins_loader.rs
+?? crates/zkd-report/tests/regression_checks.rs
+?? crates/zkd-report/tests/regression_checks_second_artefact.rs
+?? work/CSK-003/REVIEW-S8b2a.md
+```
+- **Tree identity for sign-off** (identical in `evidence-s8b2a-tree-before.log` and `evidence-s8b2a-tree-after.log`):
+  - SHA-256 of `git diff HEAD -- . ':!work/CSK-003/EVIDENCE.md'`: `e85d5378cd082572d250a516d18ef0cab8afecc574e27056c205bcd67c51d57f`. Before this section was appended, `git diff HEAD` of the whole tree gave the same value; with this section appended, only the whole-tree value changes.
+  - Content hash (same method as S8b-1: sha256 over the sorted `sha256sum` list of tracked plus untracked-unignored files): everything except this file `3acea8d0895f5e132bd2b59d3ca566c06a202fe50fb8ab8a880cd579e154e632`; everything outside `work/` `2d708f5c2aec4e2e167dc38dcbcdce409fa043cb15aa8eed8e9e70a750a3ab69`.
+  - This file was `36ce1894...7a95` before this section was appended.
+- SHA-256 of the changed and new files (identical before and after):
+
+| File | SHA-256 |
+|---|---|
+| `crates/zkd-cli/src/main.rs` | `344c44bc02fc5e59caa629f3246588382ed18f3cfafdf22c930e368d7347d11b` |
+| `crates/zkd-core/src/pins.rs` | `e60c0039976f6f0bcb7ceab17c4d08049c230259f1cbcda04f79242fd6044905` |
+| `crates/zkd-core/src/profile.rs` | `460ef22f800248addcebbe71b8f377938d47774ab744837d748ed2ba664160fa` |
+| `crates/zkd-report/src/lib.rs` | `fafbcc65a834ab1d1614b5cafa71d97d01d6f7c7109c01465bc17387951f3d05` |
+| `docs/zk-diff-harness/SPEC.md` | `ed9b228fd8bce9a16d44d082e3b024adf02edd40aec68b2c48748c50a8a1fa72` |
+| `crates/zkd-core/tests/forgery_pins_loader.rs` (locked) | `0304d57986ccd70a83c2b95c8cece8d768342b6834d084e619e60ccae8ffde85` |
+| `crates/zkd-report/tests/regression_checks.rs` (locked) | `9adb68f1bdbb16db0d89684d69167bf2b68b9c6a659e0527015749e369623c84` |
+| `crates/zkd-report/tests/regression_checks_second_artefact.rs` (locked) | `c46a9d4ef12b44d57baf6f4c565b7656ca29ecb9239dc12b2794b84201f6efca` |
+| `crates/zkd-cli/tests/report_regression_checks.rs` (locked) | `15a6fbf5b513ae4ccdaed39ee0f5143a8f82795fb1b3910cccd7ae409e15e843` |
+| `crates/zkd-cli/tests/report_render_before_create.rs` (locked) | `e607ca880435bdf80ecab46fba1d54ce07ef3e2c3a49fea6fe7d87aa42aee0e3` |
+| `work/CSK-003/tests.lock` | `293f1287c38f57685af4a2ffd9384228b1303d5e3313ab1ebb05b4ad1b68e2dc` |
+| `work/CSK-003/CONTRACT.md` | `a5bf376c61999fd791e5e6fe743ab84d30b5f9e700cbf39bbc417087f4753543` |
+| `work/CSK-003/REVIEW-S8b2a.md` | `286107158cd6696feaaed31bfbee3a00743b2e65088d0d15f8cd8f2b40a1008b` |
+
+- Last edit before the runs: outside `work/`, 2026-12-08T08:37:39Z (`docs/zk-diff-harness/SPEC.md`; last code file `crates/zkd-report/src/lib.rs` 2026-12-07T21:17:35Z; last test file `report_render_before_create.rs` 2026-12-07T22:26:54Z); inside `work/` (this file aside), 2026-12-08T08:40:15Z (`CONTRACT.md`). `check.sh` rewrote the two engine vector files during row 5 (mtime 08:50:57Z) with unchanged content (row 8: `git diff --exit-code HEAD -- vectors` exit 0; content hashes before and after equal).
+- Verifier runs: 2026-12-08T08:43:18Z to 08:53:26Z. All times UTC. Every run started after the last edit.
+
+All runs used `set -o pipefail` (`s8b2a-evidence-scripts/run.sh` runs each command under `bash -o pipefail` and writes start time, HEAD and command in the header and end time, duration and exit code in the footer). All cargo commands ran offline.
+
+| # | Command (run with set -o pipefail) | Exit | Start (UTC) | Duration | Log |
+|---|---|---|---|---|---|
+| 0 | Tree identity before the runs (`s8b2a-evidence-scripts/tree.sh`) | 0 | 08:43:18 | 3 s | `evidence-s8b2a-tree-before.log` |
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (26 of 26 lines OK) | 08:43:21 | 0 s | `evidence-s8b2a-lock.log` |
+| 2 | `cargo test --offline --workspace --no-fail-fast` (first run) | **101** (285 passed, **3 failed**, 7 ignored; 50 targets). The 3 failures are all in `sik-zkd-verifiers --test process_group_timeout` (CSK-005, locked in `work/CSK-005/tests.lock`); see "Failure in row 2" | 08:43:27 | 258 s | `evidence-s8b2a-test.log`; counts `evidence-s8b2a-test-counts.log`; load `evidence-s8b2a-load-after-row2.log` |
+| 3 | `cargo fmt --all -- --check` | 0 | 08:48:22 | 6 s | `evidence-s8b2a-fmt.log` |
+| 4 | `cargo clippy --offline --workspace --all-targets -- -D warnings` | 0 (no warning) | 08:48:29 | 11 s | `evidence-s8b2a-clippy.log` |
+| 5 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("== all checks passed": TypeScript; Rust fmt, clippy and `cargo test --workspace` 288 passed, 0 failed, 7 ignored, `process_group_timeout` 6 of 6; engine ticket ids, claims, vector regeneration and schema; `cargo check` on the 4 adapters) | 08:48:45 | 139 s | `evidence-s8b2a-check-sh.log`; counts `evidence-s8b2a-check-sh-counts.log` |
+| 6 | `cargo test --offline --workspace --no-fail-fast` (second full run, same command as row 2, not narrowed) | 0 (288 passed, 0 failed, 7 ignored; 50 targets) | 08:51:16 | 49 s | `evidence-s8b2a-test-run2.log`; counts `evidence-s8b2a-test-run2-counts.log` |
+| 7 | AC8 search (`s8b2a-evidence-scripts/ac8.sh`; see "AC8") | 0 (PASS: no hit outside the allowed places) | 08:52:21 | 6 s | `evidence-s8b2a-ac8.log` |
+| 8 | Claims and unchanged files (`s8b2a-evidence-scripts/unchanged.sh`): SHA-256 of `git diff -- 'crates/*/src/*'`; `--numstat`; `git diff --exit-code HEAD` on `Cargo.lock`, every `Cargo.toml`, `adapters`, `reports`, `schemas`, `pins`, `vectors`, `crates/zkd-core/src/lib.rs`, `crates/zkd-core/src/matrix.rs`; `tests.lock` first 21 lines against HEAD; other tickets' `tests.lock` | 0 (code diff hash `a868a697...ec8c3`, equal to the Implementer's record; numstat code 134 added, 2 removed; all listed paths unchanged, nothing untracked under them; `tests.lock` first 21 lines identical to HEAD, 5 appended; `work/CSK-005/tests.lock` unchanged) | 08:52:41 | 0 s | `evidence-s8b2a-unchanged.log` |
+| 9 | Tree identity after the runs | 0 (identity lines identical to row 0; only the two vector mtimes differ) | 08:52:47 | 0 s | `evidence-s8b2a-tree-after.log` |
+| 10 | Informational, outside AC8: the combined value searched in `.cache/` and this session's scratchpad (see "AC8") | 0 | 08:53:26 | 0 s | `evidence-s8b2a-extra-scan.log` |
+
+### Failure in row 2 (not in S8b-2a code; cause not established)
+- Row 2, the first full run, exited 101. Failed: `process_group_timeout` `ac4_adapter_leads_its_own_process_group` ("reply not passed through: verdict Crash, detail \"timeout after 0s; stderr: \""), `ac5_large_request_to_adapter_that_never_reads_stdin_times_out` ("verify returned after 4.05s, bound 3s") and `ac7_setsid_descendant_holding_pipes_does_not_block_verify` ("setup: fake adapter did not record .../escaped.stat"). The other 3 tests of that target passed, and every other target, all 23 S8b-2a tests included, passed.
+- That test uses a 300 ms adapter timeout and a 3 s return bound. Right after row 2 the load average was 16.65 / 16.80 / 10.15 (1, 5, 15 min) on 4 CPUs (`evidence-s8b2a-load-after-row2.log`; other programs on the machine: vitest, pnpm, a browser, a git fetch). The same target passed 6 of 6 in row 5 (load 15.4 at start) and row 6 (load 10.1 at start).
+- S8b-2a changes no file in `crates/zkd-verifiers/` (row 8). My reading: the three failures are timing failures under load. That is an inference [I], not a measured cause; the target was not re-run in isolation or under controlled load.
+- So the fresh full runs on this tree are: one failed (row 2), two passed (rows 5 and 6). None is reported here as the only run.
+
+### Test counts (row 6; row 5 gives the same per-target counts, checked by `diff`)
+- Total 288 passed, 0 failed, 7 ignored, 50 targets. Against the Implementer's `green-s8b2a.log` (284 passed, 48 targets, 2026-12-07T21:17:49Z, before the E1/E2 round), the only per-target differences are the two new targets `regression_checks_second_artefact` (2) and `report_render_before_create` (2). Against row 2, the only difference is `process_group_timeout` (3 passed, 3 failed in row 2; 6 passed in row 6). AC15 floor (81 passed, 0 failed): met in rows 5 and 6.
+- Every `csk003_s8b2a_*` test, all **ok** in rows 2, 5 and 6 (23 = 5 + 10 + 2 + 4 + 2):
+
+| File (locked) | Tests | Result |
+|---|---|---|
+| `crates/zkd-core/tests/forgery_pins_loader.rs` | `csk003_s8b2a_forgeries_loader_matches_raw_json`, `..._forgeries_loader_refuses_unknown_keys`, `..._forgeries_loader_refuses_unknown_verifier_ids`, `..._pinned_combined_constant_equals_spec_2_4`, `..._expected_for_regression_equals_spec_3_3` | 5 ok |
+| `crates/zkd-report/tests/regression_checks.rs` | `csk003_s8b2a_control_synthetic_pins_pass`, `..._v2_and_empty_regressions_pass`, `..._checks_its_arguments_not_the_embedded_pins`, `..._artefact_id_not_pinned_refused`, `..._source_rev_not_pinned_rev_refused`, `..._artefact_sha256_not_combined_value_refused`, `..._artefact_absent_from_combined_refused`, `..._unpublished_verifier_refused`, `..._expected_not_spec_3_3_refused`, `..._every_verifier_expected_pair_off_spec_refused` | 10 ok |
+| `crates/zkd-report/tests/regression_checks_second_artefact.rs` (E1) | `csk003_s8b2a_e1_control_pr38_libra_forged_row_passes`, `..._e1_second_artefact_without_spec_3_3_row_refused` | 2 ok |
+| `crates/zkd-cli/tests/report_regression_checks.rs` | `csk003_s8b2a_cli_report_renders_valid_v3`, `..._cli_report_renders_historical_v2`, `..._cli_report_refuses_each_row_mismatch`, `..._cli_report_refusal_writes_nothing_into_existing_out_dir` | 4 ok |
+| `crates/zkd-cli/tests/report_render_before_create.rs` (E2) | `csk003_s8b2a_e2_control_valid_header_renders`, `..._e2_render_refusal_creates_no_out_dir` | 2 ok |
+
+- Ignored, not run (the same 7 as S8af, S8ag2 and S8b-1):
+  - 5 in `crates/zkd-cli/tests/fetch_forgery_script.rs`: `csk003_ac7_fetch_forgery_genuine_copy_exits_0`, `..._tampered_copy_exits_1_and_is_never_left_usable`, `..._swapped_files_exit_1`, `..._one_missing_file_exits_1`, `..._tampered_cache_is_rechecked`. Reason in the attribute: "needs the genuine artefact under .cache/zk-diff-harness/forgeries (never committed, D2)".
+  - 2 in `crates/zkd-driver/tests/native.rs`: `native_all_vks_reproduce_the_committed_keys`, `native_all_prove_and_verify_both_flavours`. Reason: "needs NARGO/BB and the OZ checkout".
+
+### AC8 (row 7)
+Method: the three per-file SHA-256s were read from `pins/zk-diff-harness/forgeries.json` (`jq`, roles `proof`, `public_inputs`, `vk`) and the combined value from the SPEC 2.4 `**Value.**` line, at run time, into shell variables only. Every file under the repo root, tracked, untracked and git-ignored, was searched except `.git/`, `target/` and `.cache/`, for the lower-case and upper-case forms, binary files included. Neither the log nor this file holds any of the values (checked: no 64-hex string in `evidence-s8b2a-ac8.log` or `evidence-s8b2a-extra-scan.log`).
+
+| Value | Files with a hit | Where | Not allowed |
+|---|---|---|---|
+| per-file `proof` | 13 | `forgeries.json`, `SPEC.md`, the locked `forgery_pins.rs` and `fetch_forgery_script.rs` (1 each); `work/CSK-003/UPSTREAM-FACTS.md`; 8 git-ignored S7/S7f logs in `work/CSK-003/logs/` | 0 |
+| per-file `public_inputs` | 13 | the same 13 files | 0 |
+| per-file `vk` | 13 | the same 13 files | 0 |
+| combined | 3 | `crates/zkd-core/src/pins.rs` (1, line 22, inside `PINNED_COMBINED_SHA256` declared at line 20), `SPEC.md` (1), `work/CSK-003/UPSTREAM-FACTS.md` (1) | 0 |
+
+The combined value is in neither locked test; no per-file value is in `pins.rs`; none of the five new test files holds any of the four values. **AC8 (as amended 2026-12-07): PASS.** The pinned `rev` values were not searched (not part of the amended AC8; the Test author's scan in `gaps-s8b2a.log` included them for the new files only).
+
+Row 10, informational (outside AC8's scope): no file in `.cache/` holds the combined value. In this session's scratchpad (outside the repo), 12 text files hold it: copies of `SPEC.md` or `UPSTREAM-FACTS.md` inside earlier scratch workspaces (`b5`, `cmp`, `mut`, `specrev`, `v4`), and three 4-line hash lists, `ac8-hashes.txt`, `ac8.txt`, `spec-hashes.txt`, dated 2026-12-07 20:14Z to 21:07Z, which match the times of the Test author's AC8 scans. None of them is a security-review case file. Cargo target directories in the scratchpad were not searched.
+
+### Red run (before implementation), read from the logs; not re-run
+- `red-s8b2a.log` (Test author, 2026-12-07T21:03:50Z to 21:06:25Z, HEAD plus the spec and test files, no source change): `forgery_pins_loader.rs` and `regression_checks.rs` fail to compile on the missing API (`E0432`/`E0425`: `ForgeryPins`, `PINNED_COMBINED_SHA256`, `expected_for_regression`, `pins::forgeries`, `check_regressions`), the documented exception for tests written against an API that does not exist yet. `report_regression_checks.rs` compiles: the 2 controls pass, and `..._refuses_each_row_mismatch` and `..._refusal_writes_nothing_into_existing_out_dir` fail at run time because `zkd report` exited 0 and wrote output for every mismatched row. The rest of the workspace passed with the two compile-red files parked.
+- Section [9b] of that log and `reference-check-s8b2a.log`: in a scratch copy with a throwaway reference API, the two compile-red files passed (5 and 10), and each of 16 mutants of the reference was killed (`reference-mutant-verdict-s8b2a.log` shows one: the control refusing `crash` verdicts). Read, not re-run.
+- E1 and E2 files (fix round): no red on the S8b-2a code, by design; they guard against two named mutants. `mutants-s8b2a-gaps.log` (2026-12-07T22:28:18Z to 22:48:00Z, scratch copy): `regression_checks_second_artefact` 1 passed, 1 failed under the E1 mutant; `report_render_before_create` 1 passed, 1 failed under the E2 mutant; the earlier locked S8b-2a targets (10 and 4) still passed under those mutants. Read, not re-run.
+
+### Hand-off claims compared with runs
+There is no separate hand-off file. Claims are taken from the Lead's request, `green-s8b2a.log`, `green-s8b2a-checks.log`, `green-s8b2a-check-sh.log`, `gaps-s8b2a.log`, `mutants-s8b2a-gaps.log` and `REVIEW-S8b2a.md`.
+
+| Claim | Recorded run | Result |
+|---|---|---|
+| Lead: `tests.lock` now 26 lines; 26 OK expected | rows 1, 8 | matches (26 OK; 21 earlier lines identical to HEAD, 5 appended) |
+| Lead: 23 `csk003_s8b2a_*` tests, 5 + 10 + 2 + 4 + 2 | rows 2, 5, 6 | matches, all ok in all three runs |
+| Implementer: full test run exit 0, 284 passed (`green-s8b2a.log`, 2026-12-07T21:17:49Z) | rows 5, 6 | consistent: 288 = 284 + the 4 E1/E2 tests, no other target changed. That run is older than the E1/E2 files and is not current evidence |
+| Implementer: `cargo fmt --check` and clippy `-D warnings` exit 0 | rows 3, 4 | matches |
+| Implementer: `check.sh` exit 0 | row 5 | matches |
+| Test author: code diff unchanged by the E1/E2 round (`a868a697...ec8c3`) | row 8 | matches |
+| Test author: E1 and E2 tests pass on the S8b-2a code | rows 2, 5, 6 | matches |
+| Test author / REVIEW decisions: each E1/E2 test fails on its named mutant, the earlier locked tests pass under it | `mutants-s8b2a-gaps.log` only | backed by the Test author's recorded run; **not reproduced by the Verifier** |
+| Test author: new files hold none of the pinned values | row 7 | matches (row 7 covers the whole repo, not only the new files) |
+| REVIEW (security): "every bypass tried ... exits 1 with no output directory created" | none in `work/CSK-003/logs/` (the cases were deleted, per the review) | **unbacked by any recorded run**. The locked CLI tests (rows 2, 5, 6) cover their own inputs only |
+| REVIEW (security): "AC8 grep clean" | the reviewer's grep is not recorded; row 7 is | unbacked as the reviewer's run; AC8 is clean in row 7 |
+| REVIEW: the reviewer's scratch cases holding the combined value were deleted | row 10 (informational) | partly checkable: no file in `.cache/` or the scratchpad looks like a review case; where the cases were is not recorded |
+| REVIEW (spec): every S8b-2a requirement implemented; E1 and E2 test gaps | none (review conclusions); E1/E2 closure via the mutant log above | not checkable by a run, beyond the tests passing |
+| Implementer: the CLI checks before creating the directory and renders in memory first | read of the `main.rs` diff; `report_render_before_create` and `report_regression_checks` pass | matches for the tested inputs |
+
+No discrepancy between a claim and a run, apart from the unbacked reviewer runs above and the row 2 failure, which no hand-off made a claim about.
+
+### Findings for the Lead (no code or test changed)
+1. **Row 2 failed.** The first full run on this tree exited 101 on three CSK-005 `process_group_timeout` tests, under a load average around 17 on 4 CPUs. Two later full runs passed. The S8b-2a tests passed in all three. The cause is not established; the CSK-005 tests' 300 ms timeout and 3 s bound may be sensitive to load [I]. This belongs to CSK-005, not S8b-2a; whether it blocks sign-off is the user's call.
+2. A shell loop from earlier in this session (PID 489829, running about 12 h) polls `pgrep -f "cargo test --offline -p sik-zkd-core --test forgery_pins_loader"`, a pattern that matches its own command line, so it never ends. It writes no file and did not affect these runs [I]. The Verifier did not stop it.
+3. `/tmp` is a 7.8 GB tmpfs with 5.7 GB used; this session's scratchpad holds 3.4 GB, mostly earlier cargo target directories (`target` 1.6 GB, and `v4`, `specrev`, `s8ag`, `s8ag2`, `mut`, `probe-target`, `cmp`, `target005` at 150 to 260 MB each). The Verifier wrote two small files there (a counts file and this section's draft) and deleted both.
+4. `.cache/zk-diff-harness/test-scratch/run-matrix-writer` was (re)written during row 6 by the S8b-1 `run_matrix_writer_tests`; it is git-ignored and outside the tree hash.
+5. Still open from the reviews, unchanged here: E3 (cell-table route around the publication guard), E4 and E5 (loader hardening), all S8b-3a; E6 (non-atomic writes, S9); E7 (doc line, S11); E8 (contract text, landed); E9 accepted.
+
+### Not run, and why
+- `zkd run` (any profile), any real verifier or adapter against any proof, `zkd forgery replay`, `fetch-forgery.sh` and its 5 ignored tests, the 2 `native.rs` tests: forbidden for this step by the Lead's instructions; `zkd run` is also forbidden before S9 by the contract. No forgery bytes were read or used. **Nothing here verified any proof or any artefact.**
+- Anything networked: all cargo commands ran offline (`--offline` or `CARGO_NET_OFFLINE=true`). `cargo audit` not run (separate `serde_json` ticket; lockfiles unchanged, row 8).
+- `cargo run -q -p sik-zkd-cli -- pins check` as its own row: `check.sh` runs the pins check (row 5); not repeated separately.
+- `zkd report` by hand on real or synthetic files: the locked CLI tests run it (valid `/3`, historical `/2`, each mismatch, an existing output directory); no extra hand run was asked for.
+- `build-adapters.sh --check` and full adapter builds: `adapters/` unchanged (row 8); `check.sh` ran `cargo check` on all 4.
+- Mutation runs (the E1/E2 mutants, the 16 reference mutants) and the red state: read from the logs, not repeated.
+- `process_group_timeout` in isolation or under controlled load: not run; the row 2 cause stays unmeasured.
+- CI: not run for this tree (nothing pushed). A clean checkout or a second machine: not done.
+- The reviews and the claims audit were not repeated.
+- Scratch was kept small because `/tmp` is near its limit (Finding 3).
+
+### What a green result here does not establish
+- Anything about any verifier, any proof or the PR #38 artefact. No proof was verified. This is no soundness, zero-knowledge, audit or "no forgery found" evidence. G-ZK stays closed.
+- That the suite is stable on this machine: one of three full runs failed in a CSK-005 test (Finding 1).
+- That a regression row's verdict is true. `check_regressions` shows a row names the pinned artefact, revision, combined hash, SPEC 3.3 expectation and a published verifier. It does not show the bytes reached the verifier (S8b-3 run rule) or that the verdict was observed.
+- That the pinned combined value is right. It is kept in SPEC 2.4 and in `PINNED_COMBINED_SHA256`, measured once by the Lead; the C9 test keeps the two equal, and no test re-measures it.
+- That a report is complete. `zkd report` checks each row, not the set: a matrix missing the vulnerable control's row, or with a repeated row, passes.
+- That unpublished verdicts cannot reach `report.md` or `report.json`: the cell table is not checked until S8b-3a (E3), and a library caller of `to_markdown` or `to_json` skips every pin check.
+- That the `forgeries.json` loader enforces SPEC 2.4: as of S8b-2a it refuses unknown keys and unknown verifier ids only (E4, E5; S8b-3a).
+- That the binary checks the files on disk: the pins and the constant are compiled in.
+- That row violations are listed in `report.md` (S8b-2b) or affect the exit status of `zkd run` (S8b-3).
+- That AC8 holds outside the searched area: `.git/`, `target/` and `.cache/` were not searched under AC8, and the pinned revs were not searched.
+- That the ticket, AC8 or AC15 as a whole is complete: S8b-2b to S12 remain. The ticket is not marked done.
+
+### Step S8b-2a, final re-run (2026-12-08)
+
+Written by the Verifier after the claims-audit fix round (`REVIEW-claims.md`, S8b-2a section). Appended; nothing above was rewritten. It describes one tree, the one below. Logs: `work/CSK-003/logs/evidence-s8b2a-final-*.log` (git-ignored). Helper scripts: the earlier `s8b2a-evidence-scripts/` (`run.sh`, `tree.sh`, `count.sh`, `ac8.sh`, `unchanged.sh`; not edited since the earlier section) and three new ones in `s8b2a-final-scripts/` (`srcdiff.sh`, `snapshot.sh`, `find-earlier-pins.sh`). `run.sh` runs each command under `bash -o pipefail` and writes start (UTC), HEAD, the command and `/proc/loadavg` in the header, end, duration, load and exit code in the footer.
+
+What changed since the earlier section, as the Lead stated it: doc comments only in `crates/zkd-core/src/pins.rs`; wording in `docs/zk-diff-harness/SPEC.md`, `work/CSK-003/CONTRACT.md`, `docs/zk-diff-harness/TASKS.md`, `work/CSK-003/REVIEW-S8b2a.md`, `work/CSK-003/REVIEW-claims.md`; no locked test changed. See "Source diff compared with the earlier record" for what the runs can and cannot confirm.
+
+#### Tree and times
+- HEAD `bb0a41fca99cb0d9e5e1257bdd83ef1d5f22ea42` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain`, identical in rows 0, 8 and 11:
+```
+ M crates/zkd-cli/src/main.rs
+ M crates/zkd-core/src/pins.rs
+ M crates/zkd-core/src/profile.rs
+ M crates/zkd-report/src/lib.rs
+ M docs/zk-diff-harness/SPEC.md
+ M docs/zk-diff-harness/TASKS.md
+ M work/CSK-003/CONTRACT.md
+ M work/CSK-003/EVIDENCE.md
+ M work/CSK-003/REVIEW-claims.md
+ M work/CSK-003/tests.lock
+?? crates/zkd-cli/tests/report_regression_checks.rs
+?? crates/zkd-cli/tests/report_render_before_create.rs
+?? crates/zkd-core/tests/forgery_pins_loader.rs
+?? crates/zkd-report/tests/regression_checks.rs
+?? crates/zkd-report/tests/regression_checks_second_artefact.rs
+?? work/CSK-003/REVIEW-S8b2a.md
+```
+- **Tree identity for sign-off** (identical in `evidence-s8b2a-final-tree-before.log`, `-tree-after.log` and `-tree-end.log`, apart from the two vector mtimes):
+  - SHA-256 of `git diff HEAD -- . ':!work/CSK-003/EVIDENCE.md'`: `3d075712652863ca81eab0da43abee9d8e72b8a11bda2c19f9768c6dee57f222`.
+  - Content hash (same method as before: sha256 over the sorted `sha256sum` list of tracked plus untracked-unignored files): everything except this file `d547a4cf508a99ade67155cbef806354d465b18b4a475f0df582b2d05693be53`; everything outside `work/` `f02fc0b3102f49883092f904ffbb3af77125acc43163ae08171764b4e563099c`.
+  - Whole-tree `git diff HEAD` before this subsection was appended: `c2cdaef1373b119bacd1ce4f22cd9277845eb0a4a923f04278cf3290137bfb64`; this file was `760566d9f177715b76a8fe181e8c7a5f7b310b2d25dcec5b2752c300785fbc96`. Both change with this subsection.
+- SHA-256 of each untracked file:
+
+| File | SHA-256 | Same as the earlier section |
+|---|---|---|
+| `crates/zkd-cli/tests/report_regression_checks.rs` (locked) | `15a6fbf5b513ae4ccdaed39ee0f5143a8f82795fb1b3910cccd7ae409e15e843` | yes |
+| `crates/zkd-cli/tests/report_render_before_create.rs` (locked) | `e607ca880435bdf80ecab46fba1d54ce07ef3e2c3a49fea6fe7d87aa42aee0e3` | yes |
+| `crates/zkd-core/tests/forgery_pins_loader.rs` (locked) | `0304d57986ccd70a83c2b95c8cece8d768342b6834d084e619e60ccae8ffde85` | yes |
+| `crates/zkd-report/tests/regression_checks.rs` (locked) | `9adb68f1bdbb16db0d89684d69167bf2b68b9c6a659e0527015749e369623c84` | yes |
+| `crates/zkd-report/tests/regression_checks_second_artefact.rs` (locked) | `c46a9d4ef12b44d57baf6f4c565b7656ca29ecb9239dc12b2794b84201f6efca` | yes |
+| `work/CSK-003/REVIEW-S8b2a.md` | `c58c200ddc1e548fd33f1ee5bf319673650a936ac76df27b2b4614e9e0c6384c` | no (was `28610715...`) |
+
+- Modified tracked files: `main.rs` `344c44bc...`, `profile.rs` `460ef22f...`, `zkd-report/src/lib.rs` `fafbcc65...`, `tests.lock` `293f1287...` (all four the same as the earlier section); `pins.rs` `824131bce6e6900e2f55cb36dfc07469c26860b25c0a9364f47fcd6b37b785ad` (was `e60c0039...`); `SPEC.md` `cf00fd97...` (was `ed9b228f...`); `CONTRACT.md` `8edb9dfd...` (was `a5bf376c...`); `TASKS.md` `21f6e849...` and `REVIEW-claims.md` `b3c709c1...` (not modified at the earlier section). Full values in `evidence-s8b2a-final-tree-before.log`.
+- Last edit before the runs: outside `work/`, 2026-12-08T09:41:33Z (`docs/zk-diff-harness/TASKS.md`; `SPEC.md` 09:40:51Z; the only code file edited, `pins.rs`, 09:38:16Z); inside `work/` (this file aside), 09:41:24Z (`CONTRACT.md`). `check.sh` rewrote the two engine vector files during row 5 (mtime 09:52:04Z) with unchanged content (row 9: `git diff --exit-code HEAD -- vectors` exit 0; content hashes equal in rows 0 and 8).
+- Verifier runs: 2026-12-08T09:44:21Z to 09:57:57Z. All times UTC. Every run started after the last edit. 4 CPUs.
+
+| # | Command (each run with set -o pipefail) | Exit | Start (UTC) | Duration | 1-min load at start | Log |
+|---|---|---|---|---|---|---|
+| 0 | Tree identity (`tree.sh`) | 0 | 09:44:21 | 1 s | 14.35 | `evidence-s8b2a-final-tree-before.log` |
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (26 of 26 lines OK) | 09:44:23 | 0 s | 14.88 | `evidence-s8b2a-final-lock.log` |
+| 2 | `cargo test --offline --workspace --no-fail-fast` | 0 (288 passed, 0 failed, 7 ignored; 50 targets; load at end 20.84) | 09:44:28 | 221 s | 14.81 | `evidence-s8b2a-final-test.log`; counts `-final-test-counts.log`; process snapshots `-final-load-before-row2.log`, `-final-load-after-row2.log` |
+| 3 | `cargo fmt --all -- --check` | 0 | 09:48:27 | 4 s | 18.95 | `evidence-s8b2a-final-fmt.log` |
+| 4 | `cargo clippy --offline --workspace --all-targets -- -D warnings` | 0 (no warning) | 09:48:31 | 38 s | 18.95 | `evidence-s8b2a-final-clippy.log` |
+| 5 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("== all checks passed"; its `cargo test --workspace`: 288 passed, 0 failed, 7 ignored, per-target counts identical to row 2) | 09:49:13 | 212 s | 17.79 | `evidence-s8b2a-final-check-sh.log`; counts `-final-check-sh-counts.log`; comparison `-final-check-sh-counts-diff.log` |
+| 6 | AC8 search (`ac8.sh`, unchanged script) | 0 (PASS) | 09:52:58 | 13 s | 19.17 | `evidence-s8b2a-final-ac8.log` |
+| 7 | Source diff against the earlier record (`srcdiff.sh`) | 0 (see below) | 09:53:11 | 1 s | 19.37 | `evidence-s8b2a-final-srcdiff.log` |
+| 8 | Tree identity after the runs (`tree.sh`) | 0 (identity lines identical to row 0; only the two vector mtimes differ) | 09:53:12 | 1 s | 19.34 | `evidence-s8b2a-final-tree-after.log` |
+| 9 | Unchanged files (`unchanged.sh`): `Cargo.lock`, every `Cargo.toml`, `adapters`, `reports`, `schemas`, `pins`, `vectors`, `zkd-core/src/lib.rs`, `matrix.rs`; `tests.lock` first 21 lines against HEAD; other tickets' `tests.lock` | 0 (all unchanged; nothing untracked under them; 21 lines identical to HEAD, 26 lines; `work/CSK-005/tests.lock` unchanged) | 09:53:44 | 1 s | 19.45 | `evidence-s8b2a-final-unchanged.log` |
+| 10 | Informational: is PID 489829 (earlier Finding 2) still running | 0 ("no process with PID 489829") | 09:53:45 | 1 s | 19.45 | `evidence-s8b2a-final-pid-check.log` |
+| 11 | Search for a copy of the earlier `pins.rs` (`find-earlier-pins.sh`) | 0 (0 copies found) | 09:54:22 | 206 s | 19.78 | `evidence-s8b2a-final-earlier-pins-search.log` |
+| 12 | Tree identity at the end (`tree.sh`) | 0 (identical to row 8) | 09:57:55 | 2 s | 29.97 | `evidence-s8b2a-final-tree-end.log` |
+
+The full run did not fail this time; nothing was re-run to get a pass. Row 2 is the only `cargo test` run made directly in this re-run; row 5 runs the suite again inside `check.sh`.
+
+#### Test counts (row 2; row 5 gives the same per-target counts)
+- Total 288 passed, 0 failed, 7 ignored, 50 targets. Per-target counts identical to the earlier section's row 6 (`evidence-s8b2a-final-counts-diff.log`: "identical", whitespace and hash suffixes normalised) and to row 5 (`-final-check-sh-counts-diff.log`).
+- `process_group_timeout` (CSK-005): 6 of 6 in row 2 (1-min load 14.81 at start, 20.84 at end) and in row 5 (17.79 at start).
+- Every `csk003_s8b2a_*` test, **23 of 23 ok** in row 2 and in row 5 (5 + 10 + 2 + 4 + 2):
+
+| File (locked) | Tests | Row 2 | Row 5 |
+|---|---|---|---|
+| `crates/zkd-core/tests/forgery_pins_loader.rs` | `csk003_s8b2a_forgeries_loader_matches_raw_json`, `..._forgeries_loader_refuses_unknown_keys`, `..._forgeries_loader_refuses_unknown_verifier_ids`, `..._pinned_combined_constant_equals_spec_2_4`, `..._expected_for_regression_equals_spec_3_3` | 5 ok | 5 ok |
+| `crates/zkd-report/tests/regression_checks.rs` | `csk003_s8b2a_control_synthetic_pins_pass`, `..._v2_and_empty_regressions_pass`, `..._checks_its_arguments_not_the_embedded_pins`, `..._artefact_id_not_pinned_refused`, `..._source_rev_not_pinned_rev_refused`, `..._artefact_sha256_not_combined_value_refused`, `..._artefact_absent_from_combined_refused`, `..._unpublished_verifier_refused`, `..._expected_not_spec_3_3_refused`, `..._every_verifier_expected_pair_off_spec_refused` | 10 ok | 10 ok |
+| `crates/zkd-report/tests/regression_checks_second_artefact.rs` | `csk003_s8b2a_e1_control_pr38_libra_forged_row_passes`, `..._e1_second_artefact_without_spec_3_3_row_refused` | 2 ok | 2 ok |
+| `crates/zkd-cli/tests/report_regression_checks.rs` | `csk003_s8b2a_cli_report_renders_valid_v3`, `..._cli_report_renders_historical_v2`, `..._cli_report_refuses_each_row_mismatch`, `..._cli_report_refusal_writes_nothing_into_existing_out_dir` | 4 ok | 4 ok |
+| `crates/zkd-cli/tests/report_render_before_create.rs` | `csk003_s8b2a_e2_control_valid_header_renders`, `..._e2_render_refusal_creates_no_out_dir` | 2 ok | 2 ok |
+
+- Ignored, not run: the same 7 as before (5 in `fetch_forgery_script.rs`, "needs the genuine artefact under .cache/zk-diff-harness/forgeries (never committed, D2)"; 2 in `native.rs`, "needs NARGO/BB and the OZ checkout").
+
+#### AC8 (row 6)
+Same unchanged script and method as the earlier "AC8" (values read at run time into shell variables, never printed; whole repo except `.git/`, `target/`, `.cache/`; lower and upper case).
+
+| Value | Files with a hit | Not allowed |
+|---|---|---|
+| per-file `proof` | 13 (the same 13 files as before) | 0 |
+| per-file `public_inputs` | 13 (the same) | 0 |
+| per-file `vk` | 13 (the same) | 0 |
+| combined | 3: `crates/zkd-core/src/pins.rs` (1, now line 24, inside `PINNED_COMBINED_SHA256` declared at line 22; was 22 and 20), `SPEC.md` (1), `work/CSK-003/UPSTREAM-FACTS.md` (1) | 0 |
+
+The combined value is in neither locked test (0 and 0); no per-file value is in `pins.rs` (0). `TASKS.md`, `REVIEW-claims.md` and `REVIEW-S8b2a.md` hold none of the four values. **AC8 (as amended 2026-12-07): PASS.** None of the four values is in any `evidence-s8b2a-final-*` log or `s8b2a-final-scripts/` file (checked by count after the runs: 0) or in this subsection.
+
+#### Source diff compared with the earlier record (rows 7, 11)
+- SHA-256 of `git diff -- 'crates/*/src/*'`: now `6916a6c6f457411c570be03f089eb2f24ac70ff401d3a055a708ceff9d1520ca`; earlier `a868a69758d5dbbf269215e248d26c7c7be65220f4be29653a901752ed2ec8c3`. They differ, as expected after an edit.
+- Of the four changed source files, `main.rs`, `profile.rs` and `zkd-report/src/lib.rs` are byte-identical to the earlier record; only `pins.rs` differs. No other file under `crates/*/src/` is changed or untracked.
+- `pins.rs` numstat against HEAD: earlier 62 added, 0 removed; now 70 added, 0 removed. The other three unchanged (11/2, 12/0, 49/0).
+- Lines of the current `pins.rs` diff against HEAD: added 31 comment lines (trimmed line starts with `//`), 5 blank, 34 code; removed none. The 34 code lines are listed in the log (64-hex value masked): the `FORGERIES_JSON` constant, `PINNED_COMBINED_SHA256` (4 lines), the `ForgeryFile`, `ForgeryArtefact` and `ForgeryPins` structs with their derive and `deny_unknown_fields` attributes, and `forgeries()`.
+- **Not confirmed: that the change since the earlier section is doc comments only.** The earlier section recorded the source diff's SHA-256 and numstat, not its text, and no copy of the earlier `pins.rs` (`e60c0039...`) exists in the places searched in row 11: `work/`, `.cache/`, this project's session scratch root (target directories skipped), `~/.claude/file-history`, the repo's 26 unreachable git blobs and the git stash (0 matches). So the earlier-to-now diff of `pins.rs` cannot be shown. What the runs do show is consistent with a comment-only change but does not prove it: the three other source files are identical, 8 lines were added and none removed relative to HEAD, the code lines are the S8b-2a API the locked tests use, and fmt, clippy and all tests pass. An edit to one of the code lines added in S8b-2a that keeps the line count would not show in these numbers. For any later comparison: SHA-256 of `pins.rs` with comment-only lines removed (`grep -vE '^[[:space:]]*//'`) is `3d820902c5cf2ee6e218b5d3af6aa9d8f12e0ea8ac7199da76aed20fdc884cce`.
+
+#### Corrections to the earlier section
+From the claims audit (`REVIEW-claims.md`, S8b-2a section). The earlier text stays as written; these lines correct it.
+- **F3.** The earlier section says `process_group_timeout` "was not re-run in isolation". After that section was written, the Lead ran `process_group_timeout` alone 3 times, 6 of 6 each, at 1-minute load 11.69, 13.13 and 13.04 (`logs/lead-s8b2a-pgt-rerun.log`, 08:56:55Z to 08:57:08Z). That log records no command, no `pipefail`, no HEAD and no exit status: it is information, not evidence. In this re-run the target passed 6 of 6 in rows 2 and 5 (load 14.81 and 17.79 at start). The cause of the earlier row 2 failure stays an inference [I]: neither these passes nor the Lead's re-runs measure it.
+- **F4.** The earlier section lists "a git fetch" among the other programs on the machine. No log shows a git fetch; that item is withdrawn. What `evidence-s8b2a-load-after-row2.log` (08:48:17Z) shows: load 16.65 / 16.80 / 10.15 on 4 CPUs and the 14 busiest processes: `ps`, one process named `MainThread` (77.1 % CPU), three `node (vitest)` processes, `pnpm`, `rustc` and `cargo` (7 and 9 s old, so started after row 2 ended at 08:47:45Z and before row 3 at 08:48:22Z; not a Verifier row), three `brave` processes, two `bash`, and `claude`. No `git` process is in it.
+- **F12.** The header at the top of this file says the file "holds four sections"; that is stale since S8b-1 (it now holds Step S2, S7, S8a, S8a fix round 2, S8b-1 and S8b-2a, this re-run included). The header was not edited; Verifiers only append. In the earlier Finding 2, "running about 12 h" is [I: observed by the Verifier, not logged]. In this re-run no process with PID 489829 exists (row 10); when or by whom it was stopped is not known.
+
+#### Hand-off claims compared with runs
+| Claim (Lead's request for this re-run) | Recorded run | Result |
+|---|---|---|
+| `tests.lock`: 26 OK | row 1 | matches |
+| No locked test changed | rows 0, 1, 9 | matches: `tests.lock` hash unchanged, 26 OK, first 21 lines identical to HEAD, the five new locked files byte-identical to the earlier record, `work/CSK-005/tests.lock` unchanged |
+| 23 `csk003_s8b2a_*` tests | rows 2, 5 | matches, 23 ok in both |
+| Code change: doc comments only, in `pins.rs` only | rows 7, 11 | **partly backed.** Only `pins.rs` changed among source files (backed). "Doc comments only" is **not backed by any run**: the earlier version is not recorded anywhere searched |
+| Wording-only changes in `SPEC.md`, `CONTRACT.md`, `TASKS.md`, `REVIEW-S8b2a.md`, `REVIEW-claims.md` | rows 0, 9 | these five files changed (hashes; numstat `SPEC.md` 28/1 to 30/1, `CONTRACT.md` 158/8 to 161/8, `TASKS.md` 2/1, `REVIEW-claims.md` 21/0 against HEAD). That the changes are wording only was **not checked**: the Verifier did not review their content; none is compiled; AC8 holds over them (row 6) |
+| `REVIEW-claims.md` F3: Lead's 3 runs, 6/6 each, load 11.7 to 13.1 | `lead-s8b2a-pgt-rerun.log` (read) | matches the log's content; the log is information, not evidence (see F3 above) |
+
+#### Not run, and why
+- The same exclusions as the earlier section's "Not run, and why": no `zkd run`, no verifier or adapter against any proof, no `zkd forgery replay`, no `fetch-forgery.sh` and its 5 ignored tests, no `native.rs` tests, nothing networked (all cargo commands offline), no `cargo audit`, no `build-adapters.sh`, no CI, no clean checkout or second machine. **Nothing here verified any proof or any artefact.** No forgery bytes were read.
+- Mutation runs and the red state: not repeated (read from the logs in the earlier section).
+- `process_group_timeout` alone or under controlled load: not run by the Verifier.
+- The earlier informational scan of `.cache/` and the scratchpad for the combined value (earlier row 10): not repeated.
+- A content review of the wording changes in the five documents: not done; outside a Verifier run.
+- The reviews and the claims audit: not repeated.
+
+#### What a green result here does not establish
+- Everything in the earlier section's "What a green result here does not establish" still applies.
+- That the `pins.rs` change since the earlier section is comment-only (see "Source diff compared with the earlier record").
+- That the suite is stable on this machine under load. Across the two S8b-2a trees, full runs: one failed (earlier row 2, three `process_group_timeout` tests), four passed (earlier rows 5 and 6, rows 2 and 5 here). Load at the start of each passing run here was 14.8 to 17.8 on 4 CPUs.
+- That the five changed documents are accurate or wording-only.
+- That the ticket, AC8 or AC15 as a whole is complete: S8b-2b to S12 remain. The ticket is not marked done.

@@ -191,9 +191,18 @@ fn run(cmd: Cmd) -> Result<ExitCode, Box<dyn std::error::Error>> {
         }
         Cmd::Report { input, out_dir } => {
             let m: ResultMatrix = serde_json::from_str(&std::fs::read_to_string(input)?)?;
+            // SPEC 3.4: check every regression row against the embedded pins and render both
+            // outputs in memory before the output directory is created or any file is written.
+            sik_zkd_report::check_regressions(
+                &m,
+                &pins::forgeries()?,
+                pins::PINNED_COMBINED_SHA256,
+            )?;
+            let md = sik_zkd_report::to_markdown(&m)?;
+            let json = sik_zkd_report::to_json(&m)?;
             std::fs::create_dir_all(&out_dir)?;
-            std::fs::write(out_dir.join("report.md"), sik_zkd_report::to_markdown(&m)?)?;
-            std::fs::write(out_dir.join("report.json"), sik_zkd_report::to_json(&m)?)?;
+            std::fs::write(out_dir.join("report.md"), md)?;
+            std::fs::write(out_dir.join("report.json"), json)?;
             println!(
                 "report: wrote {}/report.md and report.json",
                 out_dir.display()

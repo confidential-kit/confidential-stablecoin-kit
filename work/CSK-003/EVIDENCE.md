@@ -1018,3 +1018,289 @@ From the claims audit (`REVIEW-claims.md`, S8b-2a section). The earlier text sta
 - That the suite is stable on this machine under load. Across the two S8b-2a trees, full runs: one failed (earlier row 2, three `process_group_timeout` tests), four passed (earlier rows 5 and 6, rows 2 and 5 here). Load at the start of each passing run here was 14.8 to 17.8 on 4 CPUs.
 - That the five changed documents are accurate or wording-only.
 - That the ticket, AC8 or AC15 as a whole is complete: S8b-2b to S12 remain. The ticket is not marked done.
+
+## Step S8b-2b (render side of the regression-row checks, with the G1/G3 fix round)
+
+Written by the Verifier (ENGINEERING section 4, step 7). Appended; nothing above was rewritten. It describes one tree, the one below. Logs: `work/CSK-003/logs/evidence-s8b2b-*.log` (git-ignored). Helper scripts: the unchanged S8b-2a scripts `s8b2a-evidence-scripts/run.sh`, `tree.sh` and `ac8.sh`, and three new ones in `s8b2b-evidence-scripts/` (`count.sh`, `fp.sh`, `logscan.sh`). `run.sh` runs each command under `bash -o pipefail` and writes start (UTC), HEAD, the command and `/proc/loadavg` in the header, end, duration, load and exit code in the footer. The Test author's and Implementer's logs (`red-s8b2b*.log`, `green-s8b2b*.log`) were read, not re-run or overwritten.
+
+### Tree and times
+- HEAD `63e8cc33bd912582224da7281653aa44a77e762e` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain`, identical in rows 0 and 8:
+```
+ M crates/zkd-report/src/lib.rs
+ M work/CSK-003/CONTRACT.md
+ M work/CSK-003/tests.lock
+?? crates/zkd-report/tests/regression_violations.rs
+?? crates/zkd-report/tests/violations_hostile_text.rs
+?? work/CSK-003/REVIEW-S8b2b.md
+```
+- **Tree identity for sign-off** (identical in `evidence-s8b2b-tree-before.log` and `-tree-after.log`; only the two vector mtimes differ, see below):
+  - SHA-256 of `git diff HEAD -- . ':!work/CSK-003/EVIDENCE.md'`: `a2f8d1adf1c7d577ea76118ad8b9d281207752404068c374f81f4512257911fe`. Before this section was appended, `git diff HEAD` of the whole tree gave the same value (EVIDENCE.md was unmodified against HEAD); with this section appended, only the whole-tree value changes.
+  - Content hash (same method as S8b-1 and S8b-2a: sha256 over the sorted `sha256sum` list of tracked plus untracked-unignored files): everything except this file `85c99bad416d7e5c871e7808266813dd53a729f56fc16d665d125b3fdb9523a1`; everything outside `work/` `64b0199492afc5ee2fe22a460a5f17c26f56d69c295bc53b1368f21dd91217f5`.
+  - This file was `e5162f739dae59026078bd91ff9673c362ce87b4fbe4da242e46c78c1421a3b6` before this section was appended.
+- SHA-256 of each changed and untracked file (identical before and after the runs):
+
+| File | SHA-256 |
+|---|---|
+| `crates/zkd-report/src/lib.rs` (modified) | `e3ea52d0b5e746b225f72621bf0c24e93ebee5936149d7671eabebc3ef548b4c` |
+| `crates/zkd-report/tests/regression_violations.rs` (untracked, locked) | `1361c404deaf066fc6b62d24324d15e242305e73e19a5d6c64af495446d508fe` |
+| `crates/zkd-report/tests/violations_hostile_text.rs` (untracked, locked) | `29f5dc8f14726d278e7530d6f44e4377cd674b360bdd066c73a5b4a36343120c` |
+| `work/CSK-003/REVIEW-S8b2b.md` (untracked) | `4f91048144080bd4a303f4522dd50b5cdd0ad4bc724cbcf793bab049467ff550` |
+| `work/CSK-003/tests.lock` (modified) | `bfe101ef5b6835e5706a405657d823fee09aa927b4bb803276d585a0f7b6a2ed` |
+| `work/CSK-003/CONTRACT.md` (modified) | `c64eb041ec33fabfa0d4d3b2a5f49ea3d532c6508a82c41a14a20a14a85d5a37` |
+
+- **Fingerprint for an exact later comparison** (row 7, `evidence-s8b2b-fingerprint.log`). `crates/zkd-report/src/lib.rs` is the only changed file under `crates/*/src/`; nothing untracked there.
+  - SHA-256 of `git diff HEAD -- 'crates/*/src/*'`: `a6ac8dc5d9d38351705d49e9320607fa6e977e0592c512e12f2407d6eabddfb8`.
+  - `lib.rs` with comment-only lines removed (`grep -vE '^[[:space:]]*//'`): `f0200011067038b5416ee48285c8b0e65cee2341edaefc7bfa18c85a8502a5c2`; with comment-only and blank lines removed (`grep -vE '^[[:space:]]*(//|$)'`): `cf159560263d46d52798c5e538b881cd97ebeb9804a63fd394bcf7dbe3c1efbf`; HEAD's `lib.rs` with comment-only lines removed: `b8623959e884dc32ef4e077ef0676061f2f9678b55482e8c3e0ee8572dc44dc6`.
+  - The log also lists every added and removed code line of the diff (comments and blanks excluded) and the hunk headers, so a later "comments only" or "no code change" claim can be checked line by line, not only by count.
+- Last edit before the runs: outside `work/`, 2026-12-08T13:27:10Z (`crates/zkd-report/src/lib.rs`; last test file `violations_hostile_text.rs` 12:57:52Z); inside `work/` (this file aside), 14:09:53Z (`CONTRACT.md`; `REVIEW-S8b2b.md` 14:07:18Z, `tests.lock` 13:25:35Z). `check.sh` rewrote the two engine vector files during row 5 (mtime 14:16:44Z) with unchanged content (`git status` clean for them in row 8; the diff hash and the content hashes are equal in rows 0 and 8).
+- Verifier runs: 2026-12-08T14:11:45Z to 14:17:58Z, plus rows 11 and 12 after this section was written (see the end of this section). All times UTC. Every run started after the last edit. 4 CPUs.
+
+| # | Command (each run with set -o pipefail) | Exit | Start (UTC) | Duration | 1-min load start / end | Log |
+|---|---|---|---|---|---|---|
+| 0 | Tree identity (`s8b2a-evidence-scripts/tree.sh`, unchanged) | 0 | 14:11:45 | 1 s | 6.75 / 6.75 | `evidence-s8b2b-tree-before.log` |
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (28 of 28 lines OK) | 14:11:46 | 0 s | 6.75 / 6.75 | `evidence-s8b2b-lock.log` |
+| 2 | `cargo test --offline --workspace --no-fail-fast` | 0 (301 passed, 0 failed, 7 ignored; 52 targets) | 14:11:51 | 123 s | 6.61 / 12.46 | `evidence-s8b2b-test.log`; counts `evidence-s8b2b-test-counts.log` |
+| 3 | `cargo fmt --all -- --check` | 0 | 14:14:17 | 4 s | 11.49 / 11.37 | `evidence-s8b2b-fmt.log` |
+| 4 | `cargo clippy --offline --workspace --all-targets -- -D warnings` | 0 (no warning; nothing recompiled, artefacts up to date; waited briefly for the package-cache lock held by another project's cargo) | 14:14:21 | 5 s | 11.37 / 11.82 | `evidence-s8b2b-clippy.log` |
+| 5 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("== all checks passed": TypeScript; Rust fmt, clippy and `cargo test --workspace` 301 passed, 0 failed, 7 ignored, per-target counts identical to row 2; engine ticket ids, claims, vector regeneration and schema; `cargo check` on the 4 adapters) | 14:14:37 | 134 s | 13.49 / 8.41 | `evidence-s8b2b-check-sh.log`; counts `evidence-s8b2b-check-sh-counts.log`; comparison `evidence-s8b2b-counts-compare.log` |
+| 6 | AC8 search (`s8b2a-evidence-scripts/ac8.sh`, unchanged) | 0 (PASS) | 14:17:06 | 8 s | 8.64 / 8.75 | `evidence-s8b2b-ac8.log` |
+| 7 | Source fingerprint, measured size, unchanged files (`s8b2b-evidence-scripts/fp.sh`) | 0 (see "Size" and "Unchanged files") | 14:17:18 | 1 s | 8.61 / 8.61 | `evidence-s8b2b-fingerprint.log` |
+| 8 | Tree identity after the runs (`tree.sh`) | 0 (identity lines identical to row 0; only the two vector mtimes differ) | 14:17:27 | 1 s | 8.34 / 8.34 | `evidence-s8b2b-tree-after.log` |
+| 9 | Informational: `cargo tree --offline -p sik-zkd-verifiers -e normal,dev,build -i sik-zkd-report` | 0 for the shell; the `cargo tree -i` inside exits 101, "package ID specification `sik-zkd-report` did not match any packages" (not in that crate's graph) | 14:17:50 | 2 s | 7.57 / 7.57 | `evidence-s8b2b-deps.log` |
+| 10 | Informational: workspace crates in the `sik-zkd-verifiers` graph (normal, dev, build) | 0 (`sik-zkd-core`, `sik-zkd-verifiers` only) | 14:17:57 | 1 s | 7.28 / 7.28 | `evidence-s8b2b-deps2.log` |
+
+Row 2 passed, so the workspace was not run a second time (the Lead's instruction: a second run only after a failure). Row 5 runs the suite again inside `check.sh`. Load during these runs was lower than in the S8b-2a runs (6.6 to 13.5 at the start of a row, against 14.4 to 19.8 then).
+
+### Test counts (row 2; row 5 gives the same per-target counts, checked by `diff`)
+- Total 301 passed, 0 failed, 7 ignored, 52 targets. Against the S8b-2a final re-run (`evidence-s8b2a-final-test-counts.log`, 288 passed, 50 targets) the only per-target differences are the two new targets `regression_violations` (9) and `violations_hostile_text` (4) (`evidence-s8b2b-counts-compare.log`).
+- CSK-005 wall-clock targets: `process_group_timeout` 6 of 6 and `timeout_fix_round` 6 of 6, in row 2 (load 6.61 at start, 12.46 at end) and in row 5 (13.49 at start). The known load failure (TASKS follow-up L1) did not occur in these runs.
+- Every `s8b2b_*` test, **13 of 13 ok** in row 2 and in row 5 (9 + 4):
+
+| File (locked) | Test | Row 2 | Row 5 |
+|---|---|---|---|
+| `crates/zkd-report/tests/regression_violations.rs` | `s8b2b_fixed_pin_accept_alone_is_listed_and_none_recorded_is_absent` | ok | ok |
+| | `s8b2b_vulnerable_control_reject_alone_is_listed_and_none_recorded_is_absent` | ok | ok |
+| | `s8b2b_row_and_cell_violations_are_both_listed` | ok | ok |
+| | `s8b2b_matching_rows_and_clean_cells_print_none_recorded` | ok | ok |
+| | `s8b2b_cell_violation_alone_hides_none_recorded` | ok | ok |
+| | `s8b2b_every_verdict_against_every_expected_at_each_row_index` | ok | ok |
+| | `s8b2b_violating_row_detail_line_break_adds_no_line` | ok | ok |
+| | `s8b2b_v2_documents_keep_the_cell_rule` | ok | ok |
+| | `s8b2b_historical_v2_rendering_is_unchanged` (G1 control) | ok | ok |
+| `crates/zkd-report/tests/violations_hostile_text.rs` (G2) | `s8b2b_g2_violating_row_artefact_id_cannot_change_report_md_structure` | ok | ok |
+| | `s8b2b_g2_violating_row_detail_cannot_change_report_md_structure` | ok | ok |
+| | `s8b2b_g1_violating_cell_detail_cannot_change_report_md_structure` | ok | ok |
+| | `s8b2b_g1_violating_cell_case_name_cannot_change_report_md_structure` | ok | ok |
+
+- G1 control in `lib.rs`: the unit test `tests::markdown_leads_with_the_notice_and_lists_violations` ok in rows 2 and 5. The A1 test `csk003_ac9_a1_regression_row_strings_cannot_change_report_md_structure` ok in rows 2 and 5.
+- Ignored, not run: the same 7 as S8b-2a (5 in `fetch_forgery_script.rs`, "needs the genuine artefact under .cache/zk-diff-harness/forgeries (never committed, D2)"; 2 in `native.rs`, "needs NARGO/BB and the OZ checkout").
+
+### AC8 (row 6)
+Same unchanged script and method as the S8b-2a "AC8" (values read at run time into shell variables, never printed; every file under the repo root, tracked, untracked and git-ignored, except `.git/`, `target/`, `.cache/`; lower and upper case).
+
+| Value | Files with a hit | Not allowed |
+|---|---|---|
+| per-file `proof` | 13 (the same 13 files as in S8b-2a: `forgeries.json`, `SPEC.md`, the locked `forgery_pins.rs` and `fetch_forgery_script.rs`, `work/CSK-003/UPSTREAM-FACTS.md`, 8 git-ignored S7/S7f logs) | 0 |
+| per-file `public_inputs` | 13 (the same) | 0 |
+| per-file `vk` | 13 (the same) | 0 |
+| combined | 3: `crates/zkd-core/src/pins.rs` (1, line 24, inside `PINNED_COMBINED_SHA256` declared at line 22), `SPEC.md` (1), `work/CSK-003/UPSTREAM-FACTS.md` (1) | 0 |
+
+The combined value is in neither locked test (0 and 0); no per-file value is in `pins.rs` (0). The two new locked test files, `lib.rs`, `CONTRACT.md` and `REVIEW-S8b2b.md` hold none of the four values. **AC8 (as amended 2026-12-07): PASS.** Row 11 counts the values in this step's logs, scripts and this file (see the end of this section).
+
+### Size (row 7)
+- Measured production size of S8b-2b, `git diff HEAD --numstat -- 'crates/*/src/*'`: **63 added, 12 removed**, all in `crates/zkd-report/src/lib.rs`. Contract estimate: ~30 [E], with G1 and G3 about 35 [E].
+- Split of the 63 added lines: 41 code, 21 comment, 1 blank. Of the 12 removed: 5 code, 7 comment. So the code lines alone (41) are about 6 over the ~35 estimate; with comments the change is about 1.8 times the estimate. Still under the ~100 split threshold.
+- What the code lines are (listed in the log): `RegressionRow` added to the import; the private `row_violates` (7 lines); the row-violation filter and the changed "None recorded." condition; the cell table's case name and `detail` now written with `md_text_cell` (G1, two call sites, replacing `case` and `c.detail.replace('|', "\\|")`); the new row-violation table (header, `md_code_cell(&r.artefact_id)`, verifier key, expectation, verdict glyph, `md_text_cell(&r.detail)`). The disagreement table of "Agreement with the native reference" (HEAD lines 338 to 389) is outside every hunk: unchanged, as the user decided.
+
+### Unchanged files (row 7)
+- `git diff --exit-code HEAD` on `Cargo.lock`, every `Cargo.toml`, `adapters`, `reports`, `schemas`, `pins`, `vectors`, `docs` and `crates/zkd-core/src/matrix.rs`: exit 0 (no `RegressionRow::is_violation()` was added; the contract made it optional).
+- Under `crates/`, besides `lib.rs`, only the two untracked locked test files.
+- `tests.lock`: 28 lines; its first 26 lines identical to HEAD; the 2 appended lines carry the SHA-256s of the two new test files shown in the table above. `work/CSK-005/tests.lock` unchanged.
+
+### Red run (before implementation), read from the logs; not re-run
+- `red-s8b2b.log` (Test author, start 2026-12-08T11:27:05Z, HEAD 63e8cc3 plus only `regression_violations.rs`, load 23.09): 5 of the 9 tests fail at run time (`..._fixed_pin_accept_alone_...`, `..._vulnerable_control_reject_alone_...`, `..._row_and_cell_violations_are_both_listed`, `..._violating_row_detail_line_break_adds_no_line`, `..._every_verdict_against_every_expected_at_each_row_index`); 4 pass (`..._matching_rows_and_clean_cells_print_none_recorded`, `..._cell_violation_alone_hides_none_recorded`, `..._v2_documents_keep_the_cell_rule`, `..._historical_v2_rendering_is_unchanged`), which hold for the old code by design (controls).
+- `red-s8b2b-g2.log` (Test author, 12:58:46Z, fix round, test first, on the S8b-2b code before G1): `s8b2b_g1_violating_cell_case_name_...` and `s8b2b_g1_violating_cell_detail_...` FAILED; `s8b2b_g2_violating_row_artefact_id_...` and `s8b2b_g2_violating_row_detail_...` ok. This matches the contract's "Red before G1" item (cell cases fail, row cases pass and guard).
+- `red-s8b2b-g2-satisfiability.log` (scratch copy with a reference G1 fix): all 13 `s8b2b_*` pass, exit 0. `red-s8b2b-g2-mutants.log`: 6 mutants of that reference, each exit 101 with at least one `s8b2b_*` failure: M1 (cells joined to one line only) the two g1 tests and the `lib.rs` unit test; M2 and M3 (row `detail` joined only) the g2 row-detail test (M3 also the B2 and A1 tests); M4 and M5 (raw `artefact_id`) the g2 row-artefact-id test (M5 also A1); M6 (raw case name) the g1 case-name test. Read, not re-run.
+
+### Hand-off claims compared with runs
+There is no separate hand-off file. Claims are taken from the Lead's request, `green-s8b2b-g1.log`, `green-s8b2b-g1-checks.log`, `REVIEW-S8b2b.md` and `CONTRACT.md`.
+
+| Claim | Recorded run | Result |
+|---|---|---|
+| Lead: HEAD 63e8cc3; uncommitted `lib.rs`, the two locked tests, `CONTRACT.md`, `tests.lock`, `REVIEW-S8b2b.md` | rows 0, 8 | matches exactly |
+| Lead: `tests.lock` 28 lines, 28 OK | rows 1, 7 | matches (first 26 identical to HEAD, 2 appended) |
+| Lead: 13 S8b-2b tests, 9 in `regression_violations`, 4 in `violations_hostile_text` | rows 2, 5 | matches, 13 ok in both |
+| Lead: S8b-2a committed at 63e8cc3, "CI green" | none | **not backed by any run here**: no CI log was read or run (no network). HEAD equal to 63e8cc3 is backed (row 0) |
+| Lead: CSK-005 wall-clock tests may fail under high load | rows 2, 5 | did not occur here: both targets 6 of 6 in both runs (load 6.6 to 13.5) |
+| Implementer: full workspace run on the G1 code (`green-s8b2b-g1.log`, 13:27:19Z to 13:30:44Z) | that log | **its full run failed**: exit 101, `process_group_timeout` 4 passed, 2 failed (`ac6_reply_then_held_pipe_is_crash_timeout_never_accept`, `ac7_setsid_descendant_holding_pipes_does_not_block_verify`), load 18.71 at start; 299 passed in total. Its pass is a re-run of that one target alone (13:31:19Z, 6 of 6, exit 0), a narrowed run. Neither is current evidence; rows 2 and 5 are |
+| Implementer: `cargo fmt --check` and clippy `-D warnings` exit 0 (`green-s8b2b-g1-checks.log`) | rows 3, 4 | matches |
+| REVIEW: both reviewers report `cargo test -p sik-zkd-report` passing | none recorded (their own sessions, partial) | unbacked as the reviewers' runs; superseded by the full runs in rows 2 and 5 |
+| REVIEW (spec): `sik-zkd-verifiers` does not depend on `sik-zkd-report` | rows 9, 10 | matches (normal, dev and build edges) |
+| REVIEW re-review (spec): G1 done exactly, disagreement table untouched | row 7 (diff read) | matches as a read of the diff: two `md_text_cell` call sites in the Violations cell table; no hunk in the disagreement-table code |
+| REVIEW re-review (spec): G2 test catches all six mutants | `red-s8b2b-g2-mutants.log` only | backed by the Test author's recorded run; **not reproduced by the Verifier** |
+| REVIEW re-review (spec): `/2` render pin held | rows 2, 5 | matches (`s8b2b_historical_v2_rendering_is_unchanged` ok) |
+| REVIEW re-review (security): "the fix holds inside `## Violations` for every payload tried" | none (scratch probes deleted, per the review) | **unbacked by any recorded run**. The locked G2 test (rows 2, 5) covers its own fixed payload list only |
+| CONTRACT: red before G1, cell cases fail, row cases pass | `red-s8b2b-g2.log` (read) | matches |
+| CONTRACT: size about 35 [E] | row 7 | measured 63 added, 12 removed (41 code lines added); over the estimate, see "Size" |
+| CONTRACT: G1 control `markdown_leads_with_the_notice_and_lists_violations` passes | rows 2, 5 | matches |
+
+### Findings for the Lead (no code or test changed)
+1. **The Implementer's last full run failed.** `green-s8b2b-g1.log` records the workspace run on the final `lib.rs` (mtime 13:27:10Z, before that run) at exit 101, two `process_group_timeout` failures at load about 19, followed by a one-target re-run. It does not record a passing full run. This section's rows 2 and 5 are the passing full runs on this tree. Same CSK-005 class as S8b-2a's row 2 (TASKS L1).
+2. **Size over the estimate.** 63 added lines against about 35 [E]; 41 of them code. Under the ~100 split threshold, so no split question arises; recorded for the contract's size line.
+3. `cargo clippy` in row 4 compiled nothing (artefacts current from the earlier green runs); `cargo` replays cached diagnostics, so `-D warnings` still applies. Another project's `cargo test` on the same machine held the package-cache lock briefly.
+
+### Not run, and why
+- `zkd run` (any profile), any real verifier or adapter against any proof, `zkd forgery replay`, `fetch-forgery.sh` and its 5 ignored tests, the 2 `native.rs` tests: forbidden for this step by the Lead's instructions; `zkd run` is also forbidden before S9 by the contract. No forgery bytes were read or used. **Nothing here verified any proof or any artefact.**
+- Anything networked: all cargo commands ran offline. `cargo audit` not run (lockfiles unchanged, row 7).
+- CI: not run for this tree (nothing pushed); the "CI green" for 63e8cc3 was not checked.
+- A second workspace run: not needed, row 2 passed (row 5 runs the suite again inside `check.sh`).
+- `zkd report` by hand on any file: not asked for; the S8b-2b tests call `to_markdown` directly, and the earlier locked CLI tests (rows 2, 5) run `zkd report`.
+- Rendering `report.md` in a CommonMark renderer or a terminal: not done; the G2 test models Markdown, it does not render it.
+- Mutation runs and the red state: read from the logs, not repeated.
+- `process_group_timeout` alone or under controlled load: not run.
+- The reviews and the claims audit: not repeated. A content review of the `CONTRACT.md` and `REVIEW-S8b2b.md` changes: not done.
+- A clean checkout or a second machine: not done.
+
+### What a green result here does not establish
+- Anything about any verifier, any proof or the PR #38 artefact. No proof was verified. This is no soundness, zero-knowledge, audit or "no forgery found" evidence. G-ZK stays closed.
+- That `report.md` cannot be faked before S10: text written before `## Violations` (header strings, verifier record strings, the disagreement-table case name, and until S8b-3a its `input_sha256`) is unescaped and can print a fake `## Violations` heading or "None recorded." line, or open an unclosed `<!--` (contract H1 line). The C1 rule holds for the `## Violations` section's own lines in the raw file only.
+- That the escaping covers more than its comment says: Unicode bidi, zero-width and line-separator characters, the C0 controls other than CR and LF, DEL, escape sequences without ASCII punctuation and U+009B pass unchanged (B3, H2; S10).
+- That the G2 test catches every payload or structure: it uses a fixed list and a simplified reading of CommonMark; nothing was rendered.
+- That the C5 comments match the code: read by the reviewers, not tested.
+- That row violations affect any exit status: `zkd run`'s exit 1 for row violations is S8b-3; `zkd report` has no C18 stop (G6).
+- That the suite is stable under load: both runs here passed at load 6.6 to 13.5; the Implementer's full run at load about 19 failed in a CSK-005 target (Finding 1).
+- Everything in the S8b-2a "What a green result here does not establish" that S8b-2b does not change (pins compiled in, completeness of rows, cell guard and loader hardening still S8b-3a, the pinned combined value measured once).
+- That AC8 holds outside the searched area: `.git/`, `target/` and `.cache/` were not searched, and the pinned revs were not searched.
+- That the ticket is complete: S8b-3a to S12 remain. The ticket is not marked done.
+
+#### Rows 11 and 12 (run after the section above was written)
+
+| # | Command (each run with set -o pipefail) | Exit | Start (UTC) | Duration | 1-min load start / end | Log |
+|---|---|---|---|---|---|---|
+| 11 | Count the four AC8 values (read at run time, never printed) in every `evidence-s8b2b-*` log, the `s8b2b-evidence-scripts/` files and this file (`logscan.sh`) | 0 (4 values read; 0 occurrences in all 19 files) | 14:19:39 | 1 s | 7.07 / 7.07 | `evidence-s8b2b-logscan.log` |
+| 12 | Tree identity at the end (`tree.sh`) | 0 | 14:19:40 | 1 s | 7.07 / 7.07 | `evidence-s8b2b-tree-end.log` |
+
+Row 12 against row 8: the only differences are `work/CSK-003/EVIDENCE.md` (now modified, this section) and the whole-tree `git diff HEAD` hash. The sign-off identity is unchanged: `git diff HEAD -- . ':!work/CSK-003/EVIDENCE.md'` still `a2f8d1ad...11fe`, content hash without this file still `85c99bad...23a1`, outside `work/` still `64b01994...17f5`, and every per-file hash in the table above unchanged.
+
+### Step S8b-2b, final re-run (2026-12-08)
+
+Written by the Verifier after the claims-audit fix round. Appended; nothing above was rewritten. Logs: `work/CSK-003/logs/evidence-s8b2b-final-*.log` (git-ignored). Scripts: the unchanged `s8b2a-evidence-scripts/run.sh`, `tree.sh`, `ac8.sh`, `s8b2b-evidence-scripts/count.sh` and `s8b2a-final-scripts/snapshot.sh`; new in `s8b2b-final-scripts/`: `srcdiff.sh`, `commentlines.sh` (with `strscan.py`), `hunks.sh`, `find-earlier-lib.sh`, `logscan.sh`. `run.sh` runs each command under `bash -o pipefail` and records start (UTC), HEAD, command and `/proc/loadavg` in the header, and end, duration, load and exit code in the footer.
+
+#### Tree and times
+- HEAD `63e8cc33bd912582224da7281653aa44a77e762e` plus uncommitted changes. The Verifier made no commit.
+- `git status --porcelain`, identical in rows 0 and 12:
+```
+ M crates/zkd-report/src/lib.rs
+ M work/CSK-003/CONTRACT.md
+ M work/CSK-003/EVIDENCE.md
+ M work/CSK-003/REVIEW-claims.md
+ M work/CSK-003/tests.lock
+?? crates/zkd-report/tests/regression_violations.rs
+?? crates/zkd-report/tests/violations_hostile_text.rs
+?? work/CSK-003/REVIEW-S8b2b.md
+```
+  Against the earlier section: `EVIDENCE.md` is now modified (the earlier section), and `REVIEW-claims.md` is now modified (23 added lines against HEAD, the S8b-2b claims audit). Nothing else joined or left the list.
+- **Tree identity for sign-off** (identical in `evidence-s8b2b-final-tree-before.log` and `-tree-after.log`; only the two vector mtimes differ, rewritten with unchanged content by `check.sh` in row 5):
+  - SHA-256 of `git diff HEAD -- . ':!work/CSK-003/EVIDENCE.md'`: `c0da2e8057ee60489c34b19bf7fb2bea93d3a9398077a1719cdd55ea1fbfcb21` (earlier section: `a2f8d1ad...11fe`).
+  - Content hash (sorted `sha256sum` list of tracked plus untracked-unignored files): everything except this file `e54ad7d08d1b7546dd61ed5814fea230b4f8565ef1ae7164707ab6865ba0a1da` (earlier `85c99bad...23a1`); everything outside `work/` `29f29e7bea7ac324dd44c9366f2904611b900ebfb8c55096ced3dbdbe735e414` (earlier `64b01994...17f5`).
+  - This file before this section was appended: `b107fd5815679571696b2747652a6d42e86f5ed1363bcba540b855429b17a49b`.
+- SHA-256 of each changed and untracked file (rows 0 and 12 identical), against the earlier section's table:
+
+| File | SHA-256 now | Against the earlier section |
+|---|---|---|
+| `crates/zkd-report/src/lib.rs` | `aa527cfe5770de86a9ec17116c4a1cd77eae3751a7e9d67382be0339c85db761` | changed (was `e3ea52d0...4b8c`); comment lines only, see "Source compared with the earlier record" |
+| `crates/zkd-report/tests/regression_violations.rs` (locked) | `1361c404deaf066fc6b62d24324d15e242305e73e19a5d6c64af495446d508fe` | same |
+| `crates/zkd-report/tests/violations_hostile_text.rs` (locked) | `29f5dc8f14726d278e7530d6f44e4377cd674b360bdd066c73a5b4a36343120c` | same |
+| `work/CSK-003/tests.lock` | `bfe101ef5b6835e5706a405657d823fee09aa927b4bb803276d585a0f7b6a2ed` | same |
+| `work/CSK-003/CONTRACT.md` | `45496fedb4c0c0f691052f1518b1ae00afa5a0d978b800aca7ebd8a928c1ba02` | changed (was `c64eb041...5a37`) |
+| `work/CSK-003/REVIEW-S8b2b.md` | `da99f7f998f05e365bdbb0f1138f112d97c820526f45c5479ee36744b7ad5034` | changed (was `4f910481...f550`) |
+| `work/CSK-003/REVIEW-claims.md` | `42ae5a4a0e13e07a9150ae5ff933282609ed5c29803660c60c19c0f988c42e51` | changed (was equal to HEAD) |
+
+- Last edit before the runs: outside `work/`, 2026-12-08T14:29:48Z (`crates/zkd-report/src/lib.rs`); inside `work/` (this file aside), 14:31:26Z (`CONTRACT.md`; `REVIEW-claims.md` and `REVIEW-S8b2b.md` 14:29:48Z). Every run below started after 14:31:26Z.
+- Verifier runs: 2026-12-08T14:32:58Z to 14:40:53Z, plus rows 13 and 14 after this section was written (end of this section). All times UTC. 4 CPUs.
+
+| # | Command (each run with set -o pipefail) | Exit | Start (UTC) | Duration | 1-min load start / end | Log |
+|---|---|---|---|---|---|---|
+| 0 | Tree identity (`tree.sh`) | 0 | 14:32:58 | 0 s | 5.14 / 5.14 | `evidence-s8b2b-final-tree-before.log` |
+| 1 | `sha256sum -c work/CSK-003/tests.lock` | 0 (28 of 28 lines OK) | 14:32:58 | 0 s | 5.14 / 5.14 | `evidence-s8b2b-final-lock.log` |
+| 2 | `cargo test --offline --workspace --no-fail-fast` | 0 (301 passed, 0 failed, 7 ignored; 52 targets) | 14:33:03 | 84 s | 4.81 / 6.54 | `evidence-s8b2b-final-test.log`; counts `-test-counts.log` |
+| 3 | `cargo fmt --all -- --check` | 0 | 14:34:36 | 3 s | 6.16 / 6.16 | `evidence-s8b2b-final-fmt.log` |
+| 4 | `cargo clippy --offline --workspace --all-targets -- -D warnings` | 0 (no warning; `sik-zkd-report` and `sik-zkd-cli` re-checked) | 14:34:39 | 9 s | 6.16 / 6.69 | `evidence-s8b2b-final-clippy.log` |
+| 5 | `CARGO_NET_OFFLINE=true bash scripts/check.sh` | 0 ("== all checks passed"; its `cargo test --workspace` 301 passed, 0 failed, 7 ignored, per-target counts identical to row 2) | 14:34:52 | 212 s | 6.47 / 21.44 | `evidence-s8b2b-final-check-sh.log`; counts `-check-sh-counts.log`; comparison `-counts-compare.log` |
+| i1 | Informational: load snapshot after row 5 (`snapshot.sh`; not run through `run.sh`) | 0 | 14:38:35 | 0 s | 19.02 | `evidence-s8b2b-final-load-after-check.log` |
+| 6 | AC8 search (`ac8.sh`, unchanged) | 0 (PASS) | 14:38:42 | 16 s | 18.14 / 20.18 | `evidence-s8b2b-final-ac8.log` |
+| 7 | `lib.rs` fingerprints against the earlier section (`srcdiff.sh`) | **1, by the script's design**: it exits 1 if any of its 5 hashes differs, and the whole-file hash and the `git diff` hash must differ after any edit. The decisive hashes are equal (see "Source compared with the earlier record") | 14:38:58 | 1 s | 20.18 / 20.18 | `evidence-s8b2b-final-srcdiff.log` |
+| 8 | String-aware check that every comment-only line of `lib.rs` is a real comment, now and at HEAD; the comment-only lines that differ from HEAD (`commentlines.sh`) | 0 | 14:39:39 | 2 s | 24.51 / 25.35 | `evidence-s8b2b-final-commentlines.log` |
+| 9 | Hunk headers and code lines of the source diff against the earlier fingerprint log; scan scope of the engine claims linter (`hunks.sh`) | 0 | 14:40:00 | 0 s | 25.14 / 25.69 | `evidence-s8b2b-final-hunks.log` |
+| 10 | Non-emptiness of the row 9 comparison (8 hunk headers and 46 code lines on each side) | 0 | 14:40:07 | 1 s | 26.68 / 26.68 | `evidence-s8b2b-final-hunks-sanity.log` |
+| 11 | Search for a copy of the earlier `lib.rs` (`e3ea52d0...4b8c`) in `work/`, `.cache/`, the session scratch root and `~/.claude/file-history` (`find-earlier-lib.sh`) | 0 (0 copies found) | 14:38:59 | 14 s | 20.18 / 22.06 | `evidence-s8b2b-final-find-earlier-lib.log` |
+| 12 | Tree identity after the runs (`tree.sh`) | 0 (identity lines identical to row 0; only the two vector mtimes differ) | 14:40:13 | 4 s | 35.11 / 34.78 | `evidence-s8b2b-final-tree-after.log` |
+| 2b | Per-target counts of row 2 against the earlier S8b-2b row 2 | 0 (52 lines, identical) | 14:40:52 | 1 s | 30.31 / 30.31 | `evidence-s8b2b-final-counts-vs-earlier.log` |
+
+Row 11 ran before rows 8 to 10 (the table is in the Lead's order). Row 2b ran last; it compares two saved count files and runs nothing else.
+
+**Load.** Rows 0 to 4 ran at 1-minute load 4.8 to 6.7 on 4 CPUs. During row 5 the load rose to 21.44 at its end, and to 35.11 by row 12. The snapshot after row 5 (i1) shows `node (vitest)` processes started 2 s and 13 s before it (14:38:33Z and 14:38:22Z), that is, after or at the very end of row 5, and many other `claude` sessions; the rise came from other work on the machine [I: inferred from the snapshot; not measured]. Row 2 passed, so the workspace was not run a second time (the Lead's instruction: a second run only after a CSK-005 timing failure).
+
+#### Test counts (row 2; row 5 gives the same per-target counts, checked by `diff`)
+- Total 301 passed, 0 failed, 7 ignored, 52 targets; per-target counts identical to the earlier S8b-2b row 2 (row 2b) and to row 5 (`-counts-compare.log`, `diff` exit 0). No `FAILED` line in either run.
+- Every `s8b2b_*` test, **13 of 13 ok** in row 2 and in row 5: 9 in `tests/regression_violations.rs`, 4 in `tests/violations_hostile_text.rs` (`s8b2b_g1_violating_cell_detail_...`, `s8b2b_g1_violating_cell_case_name_...`, `s8b2b_g2_violating_row_artefact_id_...`, `s8b2b_g2_violating_row_detail_...`). The names are the same 13 as in the earlier section's table.
+- G1 control `tests::markdown_leads_with_the_notice_and_lists_violations` and the A1 test `csk003_ac9_a1_regression_row_strings_cannot_change_report_md_structure`: ok in row 2 and row 5.
+- CSK-005 wall-clock targets: `process_group_timeout` 6 of 6 and `timeout_fix_round` 6 of 6 in row 2 (load 4.81 / 6.54) and in row 5 (load 6.47 at start, 21.44 at end; the targets' own times 2.02 s and 0.57 s).
+- Ignored, not run: the same 7 (5 in `fetch_forgery_script.rs`, "needs the genuine artefact under .cache/zk-diff-harness/forgeries (never committed, D2)"; 2 in `native.rs`, "needs NARGO/BB and the OZ checkout").
+
+#### AC8 (row 6)
+Same unchanged script and method as the earlier section (values read at run time, never printed; every file under the repo root except `.git/`, `target/`, `.cache/`; lower and upper case). Per-file `proof`, `public_inputs`, `vk`: 13 files each, the same 13 as before, 0 not allowed. Combined: 3 files (`crates/zkd-core/src/pins.rs` line 24, inside `PINNED_COMBINED_SHA256` declared at line 22; `SPEC.md`; `work/CSK-003/UPSTREAM-FACTS.md`), 0 not allowed. Combined value in the two locked pin tests: 0 and 0; per-file values in `pins.rs`: 0. **AC8 (as amended 2026-12-07): PASS.** Row 13 counts the values in this re-run's logs, scripts and this file.
+
+#### Source compared with the earlier record (rows 7 to 11)
+Question: did `crates/zkd-report/src/lib.rs` change only in comment-only lines since the earlier section?
+- `lib.rs` is still the only changed file under `crates/*/src/`; nothing untracked there (row 7).
+- `lib.rs` with comment-only lines removed (`grep -vE '^[[:space:]]*//'`): `f0200011067038b5416ee48285c8b0e65cee2341edaefc7bfa18c85a8502a5c2`, **equal** to the fingerprint saved in the earlier section. With comment-only and blank lines removed: `cf159560...efbf`, equal. HEAD's `lib.rs` without comment-only lines: `b8623959...4dc6`, equal (HEAD unchanged). Whole file: `aa527cfe...b761`, was `e3ea52d0...4b8c`; `git diff HEAD -- 'crates/*/src/*'`: `90912eba...6d65`, was `a6ac8dc5...dfb8` (row 7).
+- So every line that does not start (after spaces) with `//` is byte-identical and in the same order as in the earlier section; all differences are in comment-only lines. Row 8 closes the one gap in that test (a line starting with `//` inside a multi-line string literal or a block comment): a string-aware scan finds all 44 comment-only lines of the current `lib.rs` (30 at HEAD) outside any string, char literal or block comment, and the lexer ends in code state for both files.
+- Against HEAD the counts are unchanged: 63 added, 12 removed; added 21 comment, 1 blank, 41 code; removed 7 comment, 5 code. The 8 hunk headers and the 46 added or removed code lines are identical to those in `evidence-s8b2b-fingerprint.log` (rows 9, 10).
+- **Result: since the earlier section, `lib.rs` changed in comment-only lines only, and the number of comment-only lines did not change. Backed by rows 7 to 10.**
+- **Which comment changed is not established.** No copy of the earlier `lib.rs` was found (row 11: 0 matches in `work/`, `.cache/`, the session scratch root, `~/.claude/file-history`), so the earlier text cannot be diffed line by line. The comment-only lines added against HEAD lie in three blocks: lines 121 to 123 (above `row_violates`), 154 to 164 (the `md_text_cell` doc comment, which now carries two `[I]` tags, lines 159 and 164) and 176 to 182 (the `md_code_cell` doc comment). The Lead's "the `md_text_cell` comment only" is consistent with this but not shown.
+
+#### Corrections to the earlier section
+The earlier section stays as written; these lines correct it (from `REVIEW-claims.md`, "CSK-003 S8b-2b claims audit").
+- **S2 (size).** The earlier "Size" and Finding 2 compared the 41 added code lines with the ~35 [E] estimate. That estimate counted the G3 comment lines, so the like-for-like comparison is **63 added lines against ~35 [E], about 1.8 times**. The 41 code lines alone are not what the estimate described, and "the code lines alone (41) are about 6 over the ~35 estimate" should not be read as the size result. Measured size unchanged in this re-run (row 7: 63 added, 12 removed).
+- **S4 (row 5's "claims" step).** The earlier row 5 lists "claims" among the `check.sh` steps. That step is the engine claims linter, `scripts/confidential-engine/check-claims.sh`, which scans only `docs/confidential-engine/*.md` and `*.rs` / `*.toml` under `crates/ce-*` (its line 12, read in row 9). None of this step's files is in that list; its "check-claims: ok" (also in row 5 here) says nothing about S8b-2b's code, tests or documents.
+- **N2 (C1 sentence).** In "What a green result here does not establish", the sentence should read: "The C1 rule holds for the `## Violations` section's own lines in the raw file only (for the G2 payload list; rows 2 and 5)." The scope is the locked G2 test's fixed payload list, as run in the earlier rows 2 and 5 (and rows 2 and 5 here). `REVIEW-claims.md` files N2 under "H1 line wording" with the Spec owner as owner; this correction follows the Lead's request.
+- **N5 (load attribution).** "The known load failure (TASKS follow-up L1)" should read "the failure recorded in TASKS follow-up L1 (attributed to load [I])". The cause of that failure was not measured.
+
+#### Hand-off claims compared with runs
+| Claim (Lead's request for this re-run) | Recorded run | Result |
+|---|---|---|
+| HEAD 63e8cc3 | rows 0, 12 | matches |
+| Code change since the earlier section: doc comments only, in `lib.rs` | rows 7 to 10 | **matches**: `lib.rs` is the only changed source file, and every non-comment line is identical to the earlier record (fingerprint equal, string-aware scan, identical hunk headers and code lines) |
+| ... and only the `md_text_cell` comment | row 11 | **not backed**: no earlier copy exists to diff; three comment blocks are candidates (see above). Consistent, not shown |
+| Wording changes in `CONTRACT.md`, `REVIEW-S8b2b.md`, `REVIEW-claims.md` | rows 0, 12 | these three files changed (hashes above; numstat against HEAD `CONTRACT.md` 31/8, `REVIEW-claims.md` 23/0). That the changes are wording only was **not checked**: the Verifier did not review their content; none is compiled; AC8 holds over them (row 6) |
+| No locked test changed | rows 1, 0, 12 | matches: `tests.lock` hash unchanged, 28 of 28 OK, both new locked test files byte-identical to the earlier record |
+| 28 OK | row 1 | matches |
+| 13 `s8b2b_*` tests | rows 2, 5 | matches, 13 ok in both |
+| CSK-005 timing tests may fail under load | rows 2, 5 | did not occur: 6 of 6 and 6 of 6 in both runs; row 5's load rose from 6.47 to 21.44 |
+
+#### Not run, and why
+- The same exclusions as the earlier section: no `zkd run`, no verifier or adapter against any proof, no `zkd forgery replay`, no `fetch-forgery.sh` and its 5 ignored tests, no `native.rs` tests, nothing networked (all cargo commands offline), no `cargo audit` (lockfiles unchanged), no CI, no clean checkout or second machine. **Nothing here verified any proof or any artefact.** No forgery bytes were read.
+- A second workspace run: not needed, row 2 passed.
+- Rows 9 and 10 of the earlier section (the `sik-zkd-verifiers` dependency check): not repeated; no `Cargo.toml` or `Cargo.lock` is in the diff (rows 0, 12).
+- A line-by-line diff of `lib.rs` against the earlier version: not possible, no copy found (row 11).
+- A content review of the `CONTRACT.md`, `REVIEW-S8b2b.md` and `REVIEW-claims.md` changes and of the new `lib.rs` comment text: not done; outside a Verifier run.
+- Mutation runs, the red state, the reviews and the claims audit: not repeated.
+- `process_group_timeout` alone or under controlled load: not run.
+
+#### What a green result here does not establish
+- Everything in the earlier section's "What a green result here does not establish" still applies, with the N2 correction above.
+- That the `md_text_cell` comment is the only comment changed since the earlier section, or that any comment in `lib.rs` is accurate (C5 comments are read by reviewers, not tested).
+- That the three changed documents are accurate or wording-only.
+- That the suite is stable under load: rows 2 and 5 passed at 1-minute load 4.8 to 21.4 at their start and end; the Implementer's full run at about 19 failed in a CSK-005 target (earlier Finding 1).
+- That the ticket is complete: S8b-3a to S12 remain. The ticket is not marked done.
+
+#### Rows 13 and 14 (run after the final re-run section above was written)
+
+| # | Command (each run with set -o pipefail) | Exit | Start (UTC) | Duration | 1-min load start / end | Log |
+|---|---|---|---|---|---|---|
+| 13 | Count the four AC8 values (read at run time, never printed) in every `evidence-s8b2b-final-*` log, the `s8b2b-final-scripts/` files and this file (`logscan.sh`) | 0 (4 values read; 0 occurrences in all 26 files) | 14:42:01 | 1 s | 28.49 / 28.49 | `evidence-s8b2b-final-logscan.log` |
+| 14 | Tree identity at the end (`tree.sh`) | 0 | 14:42:03 | 1 s | 28.49 / 28.49 | `evidence-s8b2b-final-tree-end.log` |
+
+Row 14 against row 12: the only differences are `work/CSK-003/EVIDENCE.md` (this section, `371dfe55...ec18` at row 14, before these closing lines were appended) and the whole-tree `git diff HEAD` hash. The sign-off identity is unchanged: `git diff HEAD -- . ':!work/CSK-003/EVIDENCE.md'` still `c0da2e80...cb21`, content hash without this file still `e54ad7d0...a1da`, outside `work/` still `29f29e7b...e414`, and every per-file hash in the final re-run table unchanged.

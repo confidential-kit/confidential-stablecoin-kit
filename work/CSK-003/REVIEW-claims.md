@@ -70,3 +70,26 @@ Saved by the Lead, 2026-12-08, condensed. No must-fix. No G-ZK, G-NOVELTY or G-C
 | F12 | Note | `EVIDENCE.md` header "four sections" stale (older); PID-loop age untagged | Verifier addendum at the re-run |
 | F13 | Note | `REVIEW-S8b2a.md` "Complies with SPEC 3.4 as written", overtaken by the new paragraph | Fixed by the Lead ("as it stood on 2026-12-07") |
 | F14 | Info | Row refusals print the verifier and artefact ids; cell refusals (S8b-3a) will not, by user decision 2 of 2026-12-08. No verdict or hash printed | No change |
+
+# CSK-003 S8b-2b claims audit
+
+Saved by the Lead, 2026-12-08, condensed. One must-fix. No G-ZK, G-NOVELTY or G-CRYPTO breach (rg sweep of every added line; the engine linter covers none of this diff; "hide"/"fake" describe report structure only). AC8 clean (full values and 8-character prefixes). Nothing claims "None recorded." is reliable for a reader before S10. The Implementer's failed last full run and the Verifier's two passing runs are stated plainly in `EVIDENCE.md`.
+
+| Id | Sev | Finding | Decision |
+|---|---|---|---|
+| M1 | Must-fix | CONTRACT G6 line described the exit-4 stop of `zkd run` / `zkd forgery replay` as if it exists; neither exists in code yet (S8b-3b, S8c) | Spec owner rewrites with [I] and "not yet built" |
+| S1 | Should-fix | S8b-2b size cell lacks the measured 63+/12- | Spec owner adds it |
+| S2 | Should-fix | EVIDENCE compares 41 code lines with a ~35 estimate that counted comments | Verifier correction at the re-run |
+| S3 | Should-fix | The H-round contract text has no recorded approval | Asked at S8b-2b sign-off |
+| S4 | Should-fix | EVIDENCE row 5 lists "claims" among check.sh steps; the engine linter scans none of this step's files | Verifier correction at the re-run |
+| S5-S7 | Should-fix | `REVIEW-S8b2b.md` reviewer claims without recorded runs; CSK-005 inference untagged | Fixed by the Lead ([I] tags, sources) |
+| S8 | Should-fix | Terminal-effect claims untagged (lib.rs comment, CONTRACT, REVIEW) | Implementer, Spec owner, Lead add [I] |
+| S9 | Should-fix | CONTRACT "It covers line breaks and ASCII punctuation" over-states (`-` unescaped; code spans escape `\` and `\|` only) | Spec owner rewords |
+| N1 | Note | lib.rs [I] tag on the wrong clause | Implementer |
+| N2-N4 | Note | H1 line wording, G4 tag, backed [I] notes | Spec owner |
+| N5 | Note | EVIDENCE "known load failure" untagged | Verifier correction |
+| N6 | Note | "private" in the Rust-visibility sense | `REVIEW-S8b2b.md` now says non-`pub`; EVIDENCE left (append-only) |
+| N7 | Note | "hide"/"fake" uses are structural | No change |
+| N8, N9 | Note | Locked test comment cites SPEC 3.3 for the `none` refusal (it is in `matrix.rs`); Expected written as "Reject" in the cell table, "reject" in the row table | S10 (needs the user-run lock update anyway) |
+| N10 | Note | In code spans every escape sequence passes; library callers only | Covered by H5, S10 |
+| N11, N12 | Note | REVIEW G2 and H4 claims scoped and tagged | Fixed by the Lead |

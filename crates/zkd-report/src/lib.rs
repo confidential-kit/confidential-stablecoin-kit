@@ -6,7 +6,8 @@
 use sik_zkd_core::error::{Result, ZkdError};
 use sik_zkd_core::flavour::ProofFlavour;
 use sik_zkd_core::matrix::{
-    CaseKind, Cell, Expectation, MATRIX_SCHEMA_VERSION, MATRIX_SCHEMA_VERSION_V2, ResultMatrix,
+    CaseKind, Cell, Expectation, MATRIX_SCHEMA_VERSION, MATRIX_SCHEMA_VERSION_V2, RegressionRow,
+    ResultMatrix,
 };
 use sik_zkd_core::pins::ForgeryPins;
 use sik_zkd_core::profile::expected_for_regression;
@@ -117,6 +118,17 @@ fn expectation_name(e: Expectation) -> &'static str {
     }
 }
 
+/// A regression row is a violation in the same sense as a cell (SPEC 3.3): its `verdict` differs
+/// from its `expected`. `Expectation::None` never violates; the matrix parser refuses it for a row,
+/// so only a row built in code can carry it.
+fn row_violates(r: &RegressionRow) -> bool {
+    match r.expected {
+        Expectation::Accept => r.verdict != Verdict::Accept,
+        Expectation::Reject => r.verdict != Verdict::Reject,
+        Expectation::None => false,
+    }
+}
+
 fn flavour_name(f: ProofFlavour) -> &'static str {
     match f {
         ProofFlavour::UltraKeccak => "non-ZK",
@@ -139,9 +151,17 @@ fn one_line(v: &str) -> String {
     v.replace("\r\n", " ").replace(['\r', '\n'], " ")
 }
 
-/// A table cell showing `v` as plain text: one line, every ASCII punctuation character except `-`
-/// backslash-escaped (CommonMark), so no part of the value is Markdown or HTML syntax and a `|`
-/// cannot open a new cell (C10, review A1). `-` has no inline meaning and a cell holds no blocks.
+/// A table cell showing `v` as text: [`one_line`], then every ASCII punctuation character except
+/// `-` backslash-escaped. CommonMark reads a backslash-escaped ASCII punctuation character as that
+/// character, so none of them opens emphasis, a link, a code span or an HTML tag, and an escaped
+/// `|` does not open a new cell (C10, review A1). `-` is left as is: it has no inline meaning and a
+/// cell holds no blocks. Not covered (review C5): a renderer may still link or format the escaped
+/// text, as with GitHub mentions, issue references or bare-URL autolinks [I]; this is not checked.
+/// Every other character passes unchanged: letters, digits, `-`, ASCII space, tab, the C0
+/// control characters other than CR and LF (NUL, BS, VT, FF and ESC among them), DEL and non-ASCII
+/// characters. So those control characters, DEL, and Unicode bidi, zero-width and line or
+/// paragraph separator characters reach the output; backspaces can hide a character from a reader
+/// of the file in a terminal [I] (B3, S10).
 fn md_text_cell(v: &str) -> String {
     let mut out = String::new();
     for c in one_line(v).chars() {
@@ -153,10 +173,13 @@ fn md_text_cell(v: &str) -> String {
     out
 }
 
-/// A table cell showing `v` in a code span: one line, `\` and `|` escaped for the table (GFM
-/// splits cells before inline parsing), delimited by a backtick run longer than any inside the
-/// value, padded with a space when the value starts or ends with a backtick or a space
-/// (CommonMark strips one space each side), so the value cannot close the span early (review A1).
+/// A table cell showing `v` in a code span: [`one_line`], then `\` written as `\\` and `|` as `\|`
+/// for the table (GFM splits cells before inline parsing), delimited by a backtick run longer than
+/// any inside the value, padded with a space when the value starts or ends with a backtick or a
+/// space (CommonMark strips one space each side), so the value cannot close the span early (review
+/// A1). Nothing else is changed. Not covered (review C5): what a renderer does with the text inside
+/// the span is not checked, and non-ASCII characters, Unicode bidi, zero-width and line or
+/// paragraph separator characters included, reach the output (B3, S10).
 fn md_code_cell(v: &str) -> String {
     let body = one_line(v).replace('\\', "\\\\").replace('|', "\\|");
     let longest = body.split(|c| c != '`').map(str::len).max().unwrap_or(0);
@@ -390,9 +413,17 @@ pub fn to_markdown(m: &ResultMatrix) -> Result<String> {
 
     let _ = writeln!(s, "\n## Violations\n");
     let violations: Vec<&Cell> = m.violations().collect();
-    if violations.is_empty() {
+    let row_violations: Vec<&RegressionRow> = m
+        .regressions
+        .iter()
+        .flatten()
+        .filter(|r| row_violates(r))
+        .collect();
+    let cells_violate = !violations.is_empty();
+    if !cells_violate && row_violations.is_empty() {
         let _ = writeln!(s, "None recorded.");
-    } else {
+    }
+    if cells_violate {
         let _ = writeln!(
             s,
             "| Verifier | Circuit | Proof | Case | Expected | Observed | Detail |\n|---|---|---|---|---|---|---|"
@@ -405,10 +436,30 @@ pub fn to_markdown(m: &ResultMatrix) -> Result<String> {
                 c.verifier.key(),
                 c.circuit.stem(),
                 flavour_name(c.proof_flavour),
-                case,
+                md_text_cell(&case),
                 c.expected,
                 verdict_glyph(c.verdict),
-                c.detail.replace('|', "\\|")
+                md_text_cell(&c.detail)
+            );
+        }
+    }
+    if !row_violations.is_empty() {
+        if cells_violate {
+            let _ = writeln!(s);
+        }
+        let _ = writeln!(
+            s,
+            "| Artefact | Verifier | Expected | Observed | Detail |\n|---|---|---|---|---|"
+        );
+        for r in row_violations {
+            let _ = writeln!(
+                s,
+                "| {} | `{}` | {} | {} | {} |",
+                md_code_cell(&r.artefact_id),
+                r.verifier.key(),
+                expectation_name(r.expected),
+                verdict_glyph(r.verdict),
+                md_text_cell(&r.detail)
             );
         }
     }

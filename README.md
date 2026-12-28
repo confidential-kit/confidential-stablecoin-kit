@@ -47,6 +47,32 @@ With `--quantum-issuer` the issuer can approve payments with a quantum-resistant
 
 Browser test, after `cargo build -p sik-ce-client --bin ce`, with an installed copy of playwright-core and Chrome: `PLAYWRIGHT_CORE=<folder> pnpm --filter ./web test:browser`
 
+## Using it with USDC or another token
+
+The contract is built to hold any standard Stellar token (SEP-41), which includes assets issued on Stellar such as USDC. It has been tried only with DUSD, a test dollar that the demo creates. `pnpm demo` has no switch for another token yet.
+
+1. **Deploy one contract per token.** The token's contract address is the `underlying` setting, chosen at deployment and fixed after that. Name, symbol and decimals are read from the token.
+2. **Deposit (`wrap`).** A user sends the token to the contract and gets the same balance inside it. The amount is public.
+3. **Pay.** Payments between registered accounts carry encrypted amounts, and the payer names an auditor or none, as in the demo.
+4. **Withdraw (`unwrap`).** The contract pays out the normal token. The amount is public.
+
+**Who the "issuer" is.** In this kit the issuer is whoever runs that contract. In the demo it is also the company that issues DUSD. For USDC it could be another company, and Circle would not have to take part. The two roles are different:
+
+| | Operator of the contract (called "issuer" here) | Company that issues the token |
+|---|---|---|
+| Reads the encrypted amounts | yes, all of them | no, unless it is also the operator |
+| Approves registrations, payments and withdrawals | yes | no |
+| Can freeze an account inside the contract | yes | no |
+| Keeps its own powers over the token | no | yes. If it can freeze a balance, it can freeze the balance of the whole contract |
+
+What this means for users:
+
+- They trust the operator. The proof does not cover the size of an amount or the payer's balance; the operator checks both. If its approval key is stolen, balances with no token behind them can be created and withdrawn, up to the contract's limits on deposits and withdrawals.
+- A token whose issuer must approve each holder needs that approval for the contract too.
+- Tokens that take a fee on each transfer are refused.
+
+Testnet only: holding a real stablecoin would first need an outside audit and legal advice.
+
 ## Check
 
 ```sh

@@ -28,9 +28,12 @@ Plan: [MILESTONES.md](MILESTONES.md). Crypto rules: [docs/CRYPTO-RULES.md](docs/
 ```sh
 pnpm demo              # one fresh run on testnet with throwaway keys (about four minutes), then the page
 pnpm demo --recorded   # the page with the committed recording; no testnet, no keys
+pnpm demo --quantum-issuer   # a fresh run in which the issuer approves with ML-DSA (about four minutes)
 ```
 
 The page shows the same payments as the public, the payer, the auditor and the issuer read them. `pnpm demo` writes the two auditors' keys to `.demo-keys/` (git-ignored). Load `auditor-1.json` under "Open as auditor" and one payment opens; `auditor-2.json` opens none. Decryption happens in the page. Amounts hidden from the public; issuer-visible; not zero-knowledge.
+
+With `--quantum-issuer` the issuer can approve payments with a quantum-resistant signature (ML-DSA, FIPS 204). The issuer is then an OpenZeppelin smart account on testnet with one signer, an ML-DSA-65 key that is made for the run and discarded. See [Limits](#limits) for what this does not cover.
 
 Browser test, after `cargo build -p sik-ce-client --bin ce`, with an installed copy of playwright-core and Chrome: `PLAYWRIGHT_CORE=<folder> pnpm --filter ./web test:browser`
 
@@ -62,6 +65,7 @@ Submissions for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stell
 - the engine: contract, proofs, client and the testnet run recorded on 8 November 2026
 - the verifier test bench (`zk-diff-harness`)
 - the viewer, written earlier as a separate project and copied in on 27 December without its web page or screenshots; code changes are file paths, one comment and package settings
+- [`pq-kit`](https://github.com/iamsenpaimarie/pq-kit): the ML-DSA verifier contract and the smart account code on testnet, and the signing code copied into `packages/engine-testnet/pq/` (`mldsa.ts`, `oz.ts`)
 - the look of the web page: colours, type and basic components (header, table, badges) come from an earlier demo
 
 ## Built during the hackathon
@@ -69,12 +73,14 @@ Submissions for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stell
 - **The payer picks the auditor, per payment.** An auditor registers a key; a company grants or revokes that auditor; a payment names one granted auditor or none. The contract checks that the auditor's encrypted copy holds the same amount as the payment. A revoke affects future payments only. ([SPEC section 14](docs/confidential-engine/SPEC.md))
 - **Tests and a testnet run for it.** Wrong, revoked and swapped auditors, mismatched amounts and altered proofs are refused. The [recorded run of 27 December](fixtures/confidential-engine/testnet-run-v2/latest.json) has every transaction hash. Contract: [`CA7L5S6D…I7N4GH`](https://stellar.expert/explorer/testnet/contract/CA7L5S6DMI6LCYOTGA7E3L6XXGFTNZH76GBFSUDSDIJM3H2L2EI7N4GH)
 - **An auditor opens payments in the browser.** The engine's Rust code runs in the page; the key is not stored or sent.
+- **The issuer can approve payments with a quantum-resistant signature (ML-DSA).** `--quantum-issuer` makes the issuer a smart account whose only signer is an ML-DSA-65 key. The engine contract is unchanged. Approvals with another key, a changed signature, a signature from another payment or an ed25519 key are refused on testnet. Measured for one payment that names no auditor: 38,657,650 instructions, 13,320 bytes and a fee of 0.0053579 XLM, against 35,175,866 instructions, 7,736 bytes and 0.0041125 XLM with ed25519. This compares two separate runs: the [ML-DSA run of 28 December](fixtures/confidential-engine/testnet-run-ml-dsa/latest.json) and the [ed25519 run of 27 December](fixtures/confidential-engine/testnet-run-v2/latest.json). Contract of the ML-DSA run: [`CBZQIKIJ…WPR4AV`](https://stellar.expert/explorer/testnet/contract/CBZQIKIJN2YSD6CWCLSIAV3UHPFD7NIHKH6PLAXWBQ3MZVZSFFWPR4AV)
 - **One web page and one command** that show the same payments as the public, the payer, the auditor and the issuer read them.
 
 ## Limits
 
 - Testnet only. The proof has not been reviewed by an outside cryptographer.
 - The issuer sees every amount. The payer chooses the auditor and may name none, so this is disclosure, not supervision. Which auditor a payment names is public.
+- With `--quantum-issuer` only the issuer's approval uses ML-DSA. The amounts use elliptic-curve encryption, so a future quantum computer could read recorded ones. Payer, auditor and admin accounts, the account that issues DUSD, transaction fees and the network itself still use ed25519. `pq-kit`, its verifier and this kit are unaudited.
 - The proof does not show that amounts are in range: only the issuer checks that before it signs.
 
 ## Licence

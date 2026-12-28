@@ -21,12 +21,19 @@
 //      Amounts decrypted during the run are recorded with the party that decrypted them; the keys
 //      are discarded when the process exits. (testnet-run/ is the version 1 recording: never written.)
 //
+// With --quantum-issuer, the wrapper's issuer is an OpenZeppelin smart account whose only signer is an
+// ML-DSA-65 key (pq/, from pq-kit): every registration, payment and unwrap is approved with it, and
+// four more transactions with a wrong approval must be rejected. The classic asset DUSD is still
+// issued by an ed25519 account, which approves nothing in the wrapper.
+//
 // Amounts are encrypted from the public; visible to the issuer; not zero-knowledge (G-ZK).
 //
 // Usage: (pnpm install at the repo root; cd packages/engine-testnet && node run.ts)  [needs ../../target/debug/ce and the wasm]
 //   --out <file>        write the run there and leave the committed recording alone
 //   --demo-keys <dir>   also write the two auditor encryption keys (never a Stellar, issuer or
 //                       holder key) for the web page; needs --out. Without it every key is discarded.
+//   --quantum-issuer    the issuer approves with ML-DSA-65; without --out the run is recorded in
+//                       fixtures/confidential-engine/testnet-run-ml-dsa/
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -36,7 +43,6 @@ import { fileURLToPath } from 'node:url';
 import {
   Address,
   Asset,
-  BASE_FEE,
   Keypair,
   Networks,
   Operation,
@@ -51,7 +57,13 @@ import {
 } from '@stellar/stellar-sdk';
 import { parseOptions, writeDemoKeys } from './options.ts';
 import { approveUnwrap, checkAuthEntry, issuerCall, type ExpectedCall } from './auth-check.ts';
-import { retrying, withRetry } from './net.ts';
+import { land, retrying, withRetry } from './net.ts';
+import { SecretCheck } from './secrets.ts';
+import { checkPqContracts, wrapperIssuer } from './pq/chain.ts';
+import { ISSUER_RULE, PQ_TESTNET, checkIssuerRule, issuerAccountArgs, signIssuerEntry } from './pq/issuer.ts';
+import { SoftwareMlDsaSigner } from './pq/mldsa.ts';
+import { mlDsaExternal, type ExternalSigner } from './pq/oz.ts';
+import { badApprovals, type BadApproval } from './pq/refusals.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -69,10 +81,19 @@ if (!/(^|[.-])testnet([.-]|$)/i.test(RPC_HOST) && !['localhost', '127.0.0.1'].in
 const OPTIONS = parseOptions(process.argv.slice(2), ROOT);
 
 const server = retrying(new rpc.Server(RPC_URL));
+/** The most we offer per transaction to be included, in stroops, on top of the resource fee. The network charges what the ledger needs, usually 100. */
+const MAX_BID = '1000000';
 const NETWORK_ID = createHash('sha256').update(PASSPHRASE).digest('hex');
 const DEC = 10_000_000n; // DUSD has 7 decimals (classic asset)
 const INTERFACE_VERSION = 2;
 const MAX_AUDITED_CPU = 400_000_000;
+
+/** The keys of this run. Every line that the runner prints and the run file are checked for them. */
+const SECRETS = new SecretCheck();
+function say(line: string): void {
+  SECRETS.assertAbsent(line, 'a line to print');
+  console.log(line);
+}
 
 // ------------------------------------------------------------------ helpers
 
@@ -146,30 +167,24 @@ interface TxRecord {
   result_code: string;
   simulation_error?: string;
   expected_rejection?: string;
+  /** The error inside the issuer's smart account that led to `expected_rejection`. */
+  rejection_cause?: string;
+  /** The context hash of the other payment for which the attached issuer signature is valid. */
+  signature_made_for_context_hash?: string;
 }
 
 const txs: TxRecord[] = [];
-
-async function poll(hash: string): Promise<rpc.Api.GetTransactionResponse> {
-  for (let i = 0; i < 60; i++) {
-    const r = await server.getTransaction(hash);
-    if (r.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) return r;
-    await sleep(1000);
-  }
-  throw new Error(`timeout waiting for ${hash}`);
-}
 
 /** `Error(Contract, #602)`, `Error(Auth, InvalidAction)`: the form the RPC uses in simulation errors. */
 function errorText(e: xdr.ScError): string {
   return e.type === 'sceContract' ? `Error(Contract, #${e.contractCode})` : `Error(${e.type.slice(3)}, ${e.code.name.slice(4)})`;
 }
 
-/** What the ledger says about a transaction beyond success or failure. */
-function onChain(r: rpc.Api.GetTransactionResponse): Pick<TxRecord, 'actual_cpu_instructions' | 'actual_memory_bytes' | 'onchain_errors' | 'result_code'> {
-  const diag = 'diagnosticEventsXdr' in r && r.diagnosticEventsXdr?.length ? r.diagnosticEventsXdr : null;
+/** The errors and the cost figures in diagnostic events, from the ledger or from a simulation. */
+function diagnostics(events: xdr.DiagnosticEvent[]): { errors: string[]; metrics: Record<string, number> } {
   const errors = new Set<string>();
   const metrics: Record<string, number> = {};
-  for (const d of diag ?? []) {
+  for (const d of events) {
     const { topics, data } = d.event.body.v0;
     const [a, b] = topics;
     if (a?.type !== 'scvSymbol' || !b) continue;
@@ -177,6 +192,13 @@ function onChain(r: rpc.Api.GetTransactionResponse): Pick<TxRecord, 'actual_cpu_
     if (kind === 'error' && b.type === 'scvError') errors.add(errorText(b.error));
     if (kind === 'core_metrics') metrics[String(scValToNative(b))] = Number(scValToNative(data));
   }
+  return { errors: [...errors], metrics };
+}
+
+/** What the ledger says about a transaction beyond success or failure. */
+function onChain(r: rpc.Api.GetTransactionResponse): Pick<TxRecord, 'actual_cpu_instructions' | 'actual_memory_bytes' | 'onchain_errors' | 'result_code'> {
+  const diag = 'diagnosticEventsXdr' in r && r.diagnosticEventsXdr?.length ? r.diagnosticEventsXdr : null;
+  const { errors, metrics } = diagnostics(diag ?? []);
   let result_code = 'unknown';
   if ('resultXdr' in r) {
     const res = r.resultXdr.result;
@@ -189,23 +211,29 @@ function onChain(r: rpc.Api.GetTransactionResponse): Pick<TxRecord, 'actual_cpu_
   return {
     actual_cpu_instructions: metrics.cpu_insn ?? null,
     actual_memory_bytes: metrics.mem_byte ?? null,
-    onchain_errors: diag ? [...errors] : null,
+    onchain_errors: diag ? errors : null,
     result_code,
   };
 }
 
 async function submit(tx: Transaction, kp: Keypair[], label: string, extra: Partial<TxRecord> = {}): Promise<TxRecord> {
   for (const k of kp) tx.sign(k);
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === 'ERROR') {
-    throw new Error(`${label}: send error ${sent.errorResult?.toXDR('base64') ?? ''}`);
-  }
-  const r = await poll(sent.hash);
+  const hash = Buffer.from(tx.hash()).toString('hex');
+  const r = await land({
+    send: () => server.sendTransaction(tx),
+    refused: (s) => (s.status === 'ERROR' ? `send error ${s.errorResult?.toXDR('base64') ?? ''}` : null),
+    find: async () => {
+      const got = await server.getTransaction(hash);
+      return got.status === rpc.Api.GetTransactionStatus.NOT_FOUND ? null : got;
+    },
+  }).catch((e: unknown) => {
+    throw new Error(`${label} (${hash}): ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  });
   const ok = r.status === rpc.Api.GetTransactionStatus.SUCCESS;
   const res = 'resultXdr' in r && r.resultXdr ? r.resultXdr : undefined;
   const rec: TxRecord = {
     label,
-    hash: sent.hash,
+    hash,
     status: ok ? 'SUCCESS' : 'FAILED',
     ledger: 'ledger' in r ? Number(r.ledger) : 0,
     created_at: 'createdAt' in r ? new Date(Number(r.createdAt) * 1000).toISOString() : '',
@@ -215,7 +243,7 @@ async function submit(tx: Transaction, kp: Keypair[], label: string, extra: Part
     ...extra,
   };
   txs.push(rec);
-  console.log(`  ${rec.status.padEnd(7)} ${label}  ledger ${rec.ledger}  fee ${rec.fee_charged_stroops}  ${rec.hash}`);
+  say(`  ${rec.status.padEnd(7)} ${label}  ledger ${rec.ledger}  fee ${rec.fee_charged_stroops}  ${rec.hash}`);
   return rec;
 }
 
@@ -238,17 +266,36 @@ function resources(sim: rpc.Api.SimulateTransactionSuccessResponse) {
   };
 }
 
+/** Who approves for the wrapper: an ed25519 account, or a smart account with an ML-DSA key. */
+interface Approver {
+  address: string;
+  /** Sign the entry; throws, and signs nothing, unless it asks for exactly `want`. */
+  sign(e: xdr.SorobanAuthorizationEntry, want: ExpectedCall, validUntilLedger: number): Promise<xdr.SorobanAuthorizationEntry>;
+}
+
+const ed25519Approver = (key: Keypair): Approver => ({
+  address: key.publicKey(),
+  sign: async (e, want, until) => {
+    checkAuthEntry(e, want);
+    return authorizeEntry(e, key, until, PASSPHRASE);
+  },
+});
+
+const mlDsaApprover = (account: string, signer: ExternalSigner): Approver => ({
+  address: account,
+  sign: (e, want, until) => signIssuerEntry(e, want, signer, { account, validUntilLedger: until, networkPassphrase: PASSPHRASE }),
+});
+
 /** The issuer's approval of one context hash. */
 interface Cosign {
-  issuer: Keypair;
+  issuer: Approver;
   hash: string;
 }
 
 /** Sign the issuer's auth entry, only if it asks for the approved hash, for this contract and function. */
 async function cosignEntry(e: xdr.SorobanAuthorizationEntry, c: Cosign, contract: string, fn: string): Promise<xdr.SorobanAuthorizationEntry> {
-  checkAuthEntry(e, issuerCall(contract, fn, c.hash));
   const latest = await server.getLatestLedger();
-  return authorizeEntry(e, c.issuer, latest.sequence + 60, PASSPHRASE);
+  return c.issuer.sign(e, issuerCall(contract, fn, c.hash), latest.sequence + 60);
 }
 
 /**
@@ -267,7 +314,7 @@ async function invoke(
 ): Promise<{ rec: TxRecord; sim: rpc.Api.SimulateTransactionSuccessResponse; auth: xdr.SorobanAuthorizationEntry[] }> {
   const acct = await server.getAccount(source.publicKey());
   const op0 = Operation.invokeContractFunction({ contract, function: fn, args });
-  const tx0 = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const tx0 = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
     .addOperation(op0)
     .setTimeout(120)
     .build();
@@ -279,7 +326,7 @@ async function invoke(
     const info = inspectAuthEntry(e);
     if (info.address !== null) {
       const who = info.address;
-      if (cosign && who === cosign.issuer.publicKey()) auth.push(await cosignEntry(e, cosign, contract, fn));
+      if (cosign && who === cosign.issuer.address) auth.push(await cosignEntry(e, cosign, contract, fn));
       else if (who === source.publicKey()) {
         checkAuthEntry(e, { contract, fn, args, sub });
         auth.push(await authorizeEntry(e, source, latest.sequence + 60, PASSPHRASE));
@@ -292,7 +339,7 @@ async function invoke(
   if (auth.length === 0) throw new Error(`${label}: the contract asked for no authorisation`); // else assembleTransaction would add unchecked entries
   const acct1 = await server.getAccount(source.publicKey());
   const op1 = Operation.invokeContractFunction({ contract, function: fn, args, auth });
-  const tx1 = new TransactionBuilder(acct1, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const tx1 = new TransactionBuilder(acct1, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
     .addOperation(op1)
     .setTimeout(120)
     .build();
@@ -308,11 +355,21 @@ function simError(s: rpc.Api.SimulateTransactionResponse): string {
   return 'error' in s ? String(s.error).split('\n')[0]!.slice(0, 300) : 'unknown';
 }
 
+/** `Error(Contract, #602) AuditorNotGranted` -> `Error(Contract, #602)`. */
+function errorCode(text: string): string {
+  return /^Error\([^)]+\)/.exec(text)?.[0] ?? fail(`no error code in "${text}"`);
+}
+function fail(why: string): never {
+  throw new Error(why);
+}
+
 /**
  * Submit a transaction the chain is expected to reject, using the footprint and resources of a
  * comparable valid simulation (a failing simulation returns none). First simulates it to record
  * the RPC's error text, then submits it so the rejection is on the ledger. `expected` starts with
  * the error code, `Error(...)`: any other outcome, in simulation or on chain, fails the run.
+ * `bad`: the wrong approval attached, if any; the code of its cause must also be reported, in
+ * simulation and on chain.
  */
 async function submitRejected(
   source: Keypair,
@@ -324,18 +381,23 @@ async function submitRejected(
   label: string,
   expected: string,
   extraReadOnly: xdr.LedgerKey[] = [],
+  bad?: BadApproval,
 ): Promise<TxRecord> {
   const acct = await server.getAccount(source.publicKey());
   const op = Operation.invokeContractFunction({ contract, function: fn, args, auth });
-  const probe = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const probe = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
     .addOperation(op)
     .setTimeout(120)
     .build();
   const sim = await server.simulateTransaction(probe);
   const simulation_error = rpc.Api.isSimulationSuccess(sim) ? 'simulation unexpectedly succeeded' : simError(sim);
-  const code = /^Error\([^)]+\)/.exec(expected)?.[0];
-  if (!code) throw new Error(`${label}: no error code in "${expected}"`);
+  const code = errorCode(expected);
   if (!simulation_error.includes(code)) throw new Error(`${label}: expected ${code}, got: ${simulation_error}`);
+  const causeCode = bad && errorCode(bad.cause);
+  if (causeCode) {
+    const { errors } = diagnostics(sim.events);
+    if (!errors.includes(causeCode)) throw new Error(`${label}: expected ${causeCode} in simulation, got: ${errors.join(', ')}`);
+  }
   const base = like.transactionData.build();
   const fp = base.resources.footprint;
   const resourceFee = BigInt(like.minResourceFee) * 2n;
@@ -351,7 +413,7 @@ async function submitRejected(
   });
   const acct2 = await server.getAccount(source.publicKey());
   const tx = new TransactionBuilder(acct2, {
-    fee: (BigInt(BASE_FEE) + resourceFee).toString(),
+    fee: (BigInt(MAX_BID) + resourceFee).toString(),
     networkPassphrase: PASSPHRASE,
   })
     .addOperation(op)
@@ -361,11 +423,14 @@ async function submitRejected(
   const rec = await submit(tx, [source], label, {
     simulation_error,
     expected_rejection: expected,
+    ...(bad ? { rejection_cause: bad.cause } : {}),
+    ...(bad?.signedFor ? { signature_made_for_context_hash: bad.signedFor } : {}),
     declared_resource_fee_stroops: resourceFee.toString(),
   });
   if (rec.status !== 'FAILED') throw new Error(`${label}: expected the chain to reject it`);
   if (rec.result_code !== 'invokeHostFunctionTrapped') throw new Error(`${label}: failed on chain with ${rec.result_code}, not in the contract`);
   if (rec.onchain_errors && !rec.onchain_errors.includes(code)) throw new Error(`${label}: expected ${code} on chain, got: ${rec.onchain_errors.join(', ')}`);
+  if (causeCode && !rec.onchain_errors?.includes(causeCode)) throw new Error(`${label}: expected ${causeCode} on chain, got: ${rec.onchain_errors?.join(', ') ?? 'no diagnostic events'}`);
   return rec;
 }
 
@@ -423,7 +488,7 @@ async function accountState(contract: string, who: string): Promise<Json> {
 
 async function view(source: string, contract: string, fn: string, args: xdr.ScVal[] = []): Promise<unknown> {
   const acct = await server.getAccount(source);
-  const tx = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const tx = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
     .addOperation(Operation.invokeContractFunction({ contract, function: fn, args }))
     .setTimeout(60)
     .build();
@@ -451,6 +516,41 @@ async function transferEvent(contract: string, rec: TxRecord): Promise<{ ciphert
   throw new Error(`no transfer event for ${rec.hash}: ${why}`);
 }
 
+/** The issuer's smart account, created from pq-kit's code on testnet, with a fresh ML-DSA-65 key. */
+async function createQuantumIssuer(deployer: Keypair): Promise<{ approver: Approver; signer: ExternalSigner; approval: Json; readRule: () => Promise<Json> }> {
+  const seed = crypto.getRandomValues(new Uint8Array(32)); // in memory only (G-SECRETS)
+  SECRETS.add(seed);
+  const signer = await mlDsaExternal(PQ_TESTNET.verifier, new SoftwareMlDsaSigner('ML-DSA-65', seed));
+  const acct = await server.getAccount(deployer.publicKey());
+  const tx = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
+    .addOperation(
+      Operation.createCustomContract({
+        address: new Address(deployer.publicKey()),
+        wasmHash: Buffer.from(PQ_TESTNET.accountWasmSha256, 'hex'),
+        constructorArgs: issuerAccountArgs(signer),
+      }),
+    )
+    .setTimeout(120)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) throw new Error(`issuer account sim: ${simError(sim)}`);
+  const account = Address.fromScVal(sim.result.retval).toString();
+  const rec = await submit(rpc.assembleTransaction(tx, sim).build(), [deployer], "create the issuer's smart account (one ML-DSA-65 signer)", resources(sim));
+  if (rec.status !== 'SUCCESS') throw new Error("the issuer's smart account was not created");
+  /** Read from the chain: one rule, and in it only our key. Throws if anything else is there. */
+  const readRule = async (): Promise<Json> => {
+    const { sequence } = await server.getLatestLedger();
+    const rules = await view(deployer.publicKey(), account, 'get_context_rules_count');
+    if (rules !== 1) throw new Error(`the issuer's account has ${String(rules)} rules, expected 1`);
+    checkIssuerRule(await view(deployer.publicKey(), account, 'get_context_rule', [u32(ISSUER_RULE)]), signer);
+    return { from_ledger: sequence, rules, only_signer_is_the_ml_dsa_key: true };
+  };
+  const created = await readRule();
+  say(`issuer account ${account}: its only signer is an ML-DSA-65 key (read back)`);
+  const approval = { signature: 'ML-DSA-65', account, verifier: signer.verifier, account_wasm_sha256: PQ_TESTNET.accountWasmSha256, key_commitment: hex(signer.keyData), rule_after_creation: created };
+  return { approver: mlDsaApprover(account, signer), signer, approval, readRule };
+}
+
 // ------------------------------------------------------------------ run
 
 async function main(): Promise<void> {
@@ -458,54 +558,63 @@ async function main(): Promise<void> {
   const version = await server.getVersionInfo();
   const network = await server.getNetwork();
   if (network.passphrase !== PASSPHRASE) throw new Error('RPC is not testnet (G-VALUE)');
-  console.log(`testnet RPC ${RPC_URL} protocol ${network.protocolVersion}`);
+  say(`testnet RPC ${RPC_URL} protocol ${network.protocolVersion}`);
+
+  if (OPTIONS.quantumIssuer) await checkPqContracts(server);
 
   // Throwaway identities (G-SECRETS): in memory only.
-  const issuer = Keypair.random();
+  const assetIssuer = Keypair.random(); // issues the classic asset DUSD; always ed25519
   const admin = Keypair.random();
   const alice = Keypair.random();
   const bob = Keypair.random();
   const mallory = Keypair.random();
   const auditor1 = Keypair.random();
   const auditor2 = Keypair.random();
-  console.log('funding throwaway accounts with friendbot');
-  for (const k of [issuer, admin, alice, bob, mallory, auditor1, auditor2]) await friendbot(k.publicKey());
+  const stellarKeys = [assetIssuer, admin, alice, bob, mallory, auditor1, auditor2];
+  SECRETS.add(...stellarKeys.map((k) => k.rawSecretKey()));
+  say('funding throwaway accounts with friendbot');
+  for (const k of stellarKeys) await friendbot(k.publicKey());
 
   const issuerEnc = ce('keygen', { kind: 'issuer' });
   const aliceEnc = ce('keygen', { kind: 'holder' });
   const bobEnc = ce('keygen', { kind: 'holder' });
   const auditor1Enc = ce('keygen', { kind: 'auditor' });
   const auditor2Enc = ce('keygen', { kind: 'auditor' });
+  SECRETS.add(...[issuerEnc, aliceEnc, bobEnc, auditor1Enc, auditor2Enc].map((e) => Buffer.from(str(e.secret), 'hex')));
 
   // Demo asset DUSD, issued by the issuer account; SAC deployed.
-  const dusd = new Asset('DUSD', issuer.publicKey());
-  console.log('issuing DUSD and deploying its SAC');
+  const dusd = new Asset('DUSD', assetIssuer.publicKey());
+  say('issuing DUSD and deploying its SAC');
   await classic(alice, [Operation.changeTrust({ asset: dusd })], 'alice trustline DUSD');
   await classic(bob, [Operation.changeTrust({ asset: dusd })], 'bob trustline DUSD');
   await classic(
-    issuer,
+    assetIssuer,
     [Operation.payment({ destination: alice.publicKey(), asset: dusd, amount: '2500' })],
     'issuer pays alice 2,500 DUSD (public)',
   );
   const sac = dusd.contractId(PASSPHRASE);
   {
-    const acct = await server.getAccount(issuer.publicKey());
-    const tx0 = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    const acct = await server.getAccount(assetIssuer.publicKey());
+    const tx0 = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
       .addOperation(Operation.createStellarAssetContract({ asset: dusd }))
       .setTimeout(120)
       .build();
     const sim = await server.simulateTransaction(tx0);
     if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(`SAC deploy sim: ${simError(sim)}`);
-    await submit(rpc.assembleTransaction(tx0, sim).build(), [issuer], 'deploy DUSD SAC', resources(sim));
+    await submit(rpc.assembleTransaction(tx0, sim).build(), [assetIssuer], 'deploy DUSD SAC', resources(sim));
   }
+
+  // The wrapper's issuer: approves registrations, payments and unwraps. By default the asset issuer.
+  const quantum = OPTIONS.quantumIssuer ? await createQuantumIssuer(admin) : null;
+  const issuer = quantum?.approver ?? ed25519Approver(assetIssuer);
 
   // Upload and deploy the wrapper.
   const wasm = readFileSync(WASM);
   const wasmHash = createHash('sha256').update(wasm).digest();
-  console.log(`uploading wasm (${wasm.length} B, sha256 ${wasmHash.toString('hex')})`);
+  say(`uploading wasm (${wasm.length} B, sha256 ${wasmHash.toString('hex')})`);
   {
     const acct = await server.getAccount(admin.publicKey());
-    const tx0 = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    const tx0 = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
       .addOperation(Operation.uploadContractWasm({ wasm }))
       .setTimeout(120)
       .build();
@@ -515,7 +624,7 @@ async function main(): Promise<void> {
   }
   const initParams = {
     admin: admin.publicKey(),
-    issuer: issuer.publicKey(),
+    issuer: issuer.address,
     underlying: sac,
     issuer_key: str(issuerEnc.public),
     max_pending_credits: 255,
@@ -544,7 +653,7 @@ async function main(): Promise<void> {
   let contract = '';
   {
     const acct = await server.getAccount(admin.publicKey());
-    const tx0 = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    const tx0 = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
       .addOperation(
         Operation.createCustomContract({
           address: new Address(admin.publicKey()),
@@ -559,9 +668,10 @@ async function main(): Promise<void> {
     contract = Address.fromScVal(sim.result.retval).toString();
     await submit(rpc.assembleTransaction(tx0, sim).build(), [admin], 'deploy wrapper (constructor)', resources(sim));
   }
-  console.log(`wrapper contract ${contract}`);
+  say(`wrapper contract ${contract}`);
   const interfaceVersion = await view(admin.publicKey(), contract, 'version');
   if (interfaceVersion !== INTERFACE_VERSION) throw new Error(`the contract has interface version ${String(interfaceVersion)}, expected ${INTERFACE_VERSION}: rebuild the wasm`);
+  if (quantum && (await wrapperIssuer(server, contract)) !== issuer.address) throw new Error('the wrapper has another issuer than the smart account');
   const C = addrXdrHex(contract);
   const baseCtx = { contract: C, network: NETWORK_ID, issuer_epoch: 1, auditor_epoch: 0, range_mode: 0 };
 
@@ -612,7 +722,7 @@ async function main(): Promise<void> {
   type Built = { amount: bigint; from_version: number; valid_until: number; ct: string; proof: string; ctx: string; fields: Record<string, xdr.ScVal>; data: xdr.ScVal; auditor?: string };
   /** The auditor's key as the contract holds it: payer and issuer both read it here. */
   async function auditorKey(who: string): Promise<string> {
-    const info = (await view(issuer.publicKey(), contract, 'auditor_info', [addr(who)])) as { key: Uint8Array } | null;
+    const info = (await view(assetIssuer.publicKey(), contract, 'auditor_info', [addr(who)])) as { key: Uint8Array } | null;
     if (!info) throw new Error(`no auditor ${who}`);
     return hex(info.key);
   }
@@ -671,26 +781,33 @@ async function main(): Promise<void> {
     return d;
   }
   /** Simulate an approved payment and sign the issuer's entry, without submitting. */
-  async function probeAndSign(b: Built, d: Json): Promise<{ sim0: rpc.Api.SimulateTransactionSuccessResponse; signed: xdr.SorobanAuthorizationEntry }> {
+  async function probeAndSign(b: Built, d: Json): Promise<{ sim0: rpc.Api.SimulateTransactionSuccessResponse; unsigned: xdr.SorobanAuthorizationEntry; signed: xdr.SorobanAuthorizationEntry }> {
     const sim0 = await simulateTransfer(b);
     if (!rpc.Api.isSimulationSuccess(sim0)) throw new Error(`transfer probe: ${simError(sim0)}`);
-    const issuerEntry = (sim0.result?.auth ?? []).find((e) => inspectAuthEntry(e).address === issuer.publicKey());
+    const issuerEntry = (sim0.result?.auth ?? []).find((e) => inspectAuthEntry(e).address === issuer.address);
     if (!issuerEntry) throw new Error('no issuer auth entry');
-    return { sim0, signed: await cosignEntry(issuerEntry, { issuer, hash: str(d.context_hash) }, contract, 'confidential_transfer') };
+    const signed = await cosignEntry(issuerEntry, { issuer, hash: str(d.context_hash) }, contract, 'confidential_transfer');
+    if (!quantum) return { sim0, unsigned: issuerEntry, signed };
+    // The first simulation does not run the smart account, so it lacks the account's and the
+    // verifier's footprint and cost. A rejected transaction must not fail for want of those.
+    const args = argsFor(alice, bob, b.data);
+    const full = await simulateTransfer(b, [sourceAuth(contract, 'confidential_transfer', args), signed]);
+    if (!rpc.Api.isSimulationSuccess(full)) throw new Error(`signed transfer probe: ${simError(full)}`);
+    return { sim0: full, unsigned: issuerEntry, signed };
   }
-  /** Simulate Alice's payment with no signature attached: the RPC then assumes every signature. */
-  async function simulateTransfer(b: Built): Promise<rpc.Api.SimulateTransactionResponse> {
+  /** Simulate Alice's payment. With no `auth` attached the RPC assumes every signature. */
+  async function simulateTransfer(b: Built, auth?: xdr.SorobanAuthorizationEntry[]): Promise<rpc.Api.SimulateTransactionResponse> {
     const acct = await server.getAccount(alice.publicKey());
-    const probe = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-      .addOperation(Operation.invokeContractFunction({ contract, function: 'confidential_transfer', args: argsFor(alice, bob, b.data) }))
+    const probe = new TransactionBuilder(acct, { fee: MAX_BID, networkPassphrase: PASSPHRASE })
+      .addOperation(Operation.invokeContractFunction({ contract, function: 'confidential_transfer', args: argsFor(alice, bob, b.data), auth }))
       .setTimeout(120)
       .build();
     return server.simulateTransaction(probe);
   }
   /** Alice submits a payload the chain must reject; `signed` holds the issuer's entry, if any. */
-  function reject(data: xdr.ScVal, signed: xdr.SorobanAuthorizationEntry[], like: rpc.Api.SimulateTransactionSuccessResponse, label: string, expected: string, extraReadOnly: xdr.LedgerKey[] = []): Promise<TxRecord> {
+  function reject(data: xdr.ScVal, signed: xdr.SorobanAuthorizationEntry[], like: rpc.Api.SimulateTransactionSuccessResponse, label: string, expected: string, extraReadOnly: xdr.LedgerKey[] = [], bad?: BadApproval): Promise<TxRecord> {
     const args = argsFor(alice, bob, data);
-    return submitRejected(alice, contract, 'confidential_transfer', args, [sourceAuth(contract, 'confidential_transfer', args), ...signed], like, label, expected, extraReadOnly);
+    return submitRejected(alice, contract, 'confidential_transfer', args, [sourceAuth(contract, 'confidential_transfer', args), ...signed], like, label, expected, extraReadOnly, bad);
   }
   const altered = (b: Built, change: Record<string, xdr.ScVal>) => xdr.ScVal.scvBytes(struct({ ...b.fields, ...change }).toXDR());
   /** Submit an approved payment and record what each party reads. */
@@ -729,7 +846,7 @@ async function main(): Promise<void> {
     const d = await approve(b);
     if (!firstValid) {
       // Rejection 1 and 2 use this payload before the real submission.
-      const { sim0, signed } = await probeAndSign(b, d);
+      const { sim0, unsigned, signed } = await probeAndSign(b, d);
       // (1) no issuer co-signature: only the sender's own authorisation is attached.
       await reject(b.data, [], sim0, 'REJECT: transfer without issuer co-signature', 'Error(Auth, InvalidAction) host auth failure (issuer require_auth_for_args)');
       // (2) proof bit flipped after the issuer signed the context hash.
@@ -737,6 +854,17 @@ async function main(): Promise<void> {
       const last = proofBad.length - 1; // a response scalar, so the point checks pass and the equation fails
       proofBad[last] = proofBad[last]! ^ 0x01;
       await reject(altered(b, { proof: xdr.ScVal.scvBytes(proofBad) }), [signed], sim0, 'REJECT: one proof bit flipped after the issuer signed', 'Error(Contract, #200) ProofInvalid');
+      if (quantum) {
+        // Four approvals that the issuer's account must refuse. The other payment is a real one: the
+        // issuer checks and approves it here, and it is never sent.
+        const other = await buildTransfer(60n * DEC, alice, bob, aliceEnc, bobEnc);
+        const call = (x: Json) => issuerCall(contract, 'confidential_transfer', str(x.context_hash));
+        const until = (await server.getLatestLedger()).sequence + 60;
+        const otherDecision = await approve(other);
+        const bad = await badApprovals(unsigned, call(d), call(otherDecision), quantum.signer, { account: issuer.address, validUntilLedger: until, networkPassphrase: PASSPHRASE });
+        issuerLog.push({ step: 'alice -> bob transfer, signed for a refusal test', decision: 'approved, never sent', decrypted_amount: fmt(BigInt(str(otherDecision.amount))), limbs_in_range: otherDecision.limbs_in_range, proof_ok: otherDecision.proof_ok, shadow_balance_before: fmt(BigInt(str(otherDecision.sender_shadow_balance))), context_hash: otherDecision.context_hash, tx: null, note: "the issuer's signature for it is public: it is attached to another payment, in a transaction that the chain refuses" });
+        for (const x of bad) await reject(b.data, [x.entry], sim0, x.label, "Error(Auth, InvalidAction) host auth failure (the issuer's account refused the signature)", [], x);
+      }
     }
     const paid = await pay(b, d, 'alice -> bob confidential transfer');
     if (!firstValid) firstValid = { b, ...paid };
@@ -820,7 +948,7 @@ async function main(): Promise<void> {
     auditor_2: { opened: false, amount: null },
     note: 'demo figures with throwaway keys',
   };
-  console.log(`  auditor_1 opened ${fmt(auditAmt)} DUSD from the event; auditor_2 could not`);
+  say(`  auditor_1 opened ${fmt(auditAmt)} DUSD from the event; auditor_2 could not`);
 
   await invoke(alice, contract, 'revoke_auditor', [addr(alice.publicKey()), addr(a1)], 'alice revoke_auditor auditor_1');
   // (8) after the revoke, the next payment that names auditor 1 is refused.
@@ -904,6 +1032,7 @@ async function main(): Promise<void> {
   const totalWrapped = BigInt(String(await view(admin.publicKey(), contract, 'total_wrapped')));
   const logHead = Buffer.from((await view(admin.publicKey(), contract, 'log_head')) as Uint8Array).toString('hex');
   const shadowTotal = shadow.alice! + shadow.bob!;
+  const ruleAtEnd = await quantum?.readRule(); // after the last transaction of the run
   const latest = await server.getLatestLedger();
 
   // Events for the explorer view (from RPC; RPC retention is short, so they are recorded now).
@@ -941,18 +1070,24 @@ async function main(): Promise<void> {
       final_ledger: latest.sequence,
       script: 'packages/engine-testnet/run.ts',
       ce_binary: 'target/debug/ce (sik-ce-client)',
-      secrets: OPTIONS.demoKeys
+      secrets: (OPTIONS.demoKeys
         ? 'All keys were generated in memory for this run and none are recorded here. The two auditor encryption keys were also written to a local folder for the demo; every other key was discarded at exit.'
-        : 'All Stellar secret keys and encryption secrets were generated in memory for this run and discarded at exit; none are recorded here.',
+        : 'All Stellar secret keys and encryption secrets were generated in memory for this run and discarded at exit; none are recorded here.') + (quantum ? " The issuer's ML-DSA-65 seed and secret key were made in memory too, and discarded at exit." : ''),
       demo_auditor_keys_written: OPTIONS.demoKeys !== null,
     },
     wasm: { bytes: wasm.length, sha256: wasmHash.toString('hex') },
     contract,
     sac,
-    asset: { code: 'DUSD', issuer: issuer.publicKey(), decimals: 7 },
+    asset: { code: 'DUSD', issuer: assetIssuer.publicKey(), decimals: 7 },
+    issuer_approval: quantum ? { ...quantum.approval, rule_at_end: ruleAtEnd } : { signature: 'ed25519', account: issuer.address },
     params: { ...initParams, max_total_wrapped: initParams.max_total_wrapped.toString(), max_unwrap_per_window: initParams.max_unwrap_per_window.toString(), large_unwrap_threshold: '0' },
     parties: {
-      issuer: { account: issuer.publicKey(), enc_key: issuerEnc.public, role: 'DUSD issuer and co-signer; reads every amount' },
+      ...(quantum
+        ? {
+            issuer: { account: issuer.address, enc_key: issuerEnc.public, role: "the wrapper's issuer: a smart account with one ML-DSA-65 signer, co-signs; reads every amount" },
+            asset_issuer: { account: assetIssuer.publicKey(), role: 'issues the classic asset DUSD (ed25519); approves nothing in the wrapper' },
+          }
+        : { issuer: { account: issuer.address, enc_key: issuerEnc.public, role: 'DUSD issuer and co-signer; reads every amount' } }),
       admin: { account: admin.publicKey(), role: 'deployer and admin' },
       alice: { account: alice.publicKey(), enc_key: aliceEnc.public, role: 'holder' },
       bob: { account: bob.publicKey(), enc_key: bobEnc.public, role: 'holder' },
@@ -978,29 +1113,32 @@ async function main(): Promise<void> {
     events,
   };
   const json = JSON.stringify(run, null, 2) + '\n';
+  SECRETS.assertAbsent(json, 'the run file, which was not written'); // see secrets.ts for what this finds
+  say(`checked: the ${SECRETS.size} secret keys of this run are not in the run file or in any line printed (as hex, base64 or S... keys)`);
   if (OPTIONS.out) {
     mkdirSync(dirname(OPTIONS.out), { recursive: true });
     writeFileSync(OPTIONS.out, json);
-    console.log(`wrote ${OPTIONS.out} (the committed recording is unchanged)`);
+    say(`wrote ${OPTIONS.out} (the committed recording is unchanged)`);
   } else {
-    const dir = join(ROOT, 'fixtures/confidential-engine/testnet-run-v2');
+    const dir = join(ROOT, 'fixtures/confidential-engine', quantum ? 'testnet-run-ml-dsa' : 'testnet-run-v2');
     mkdirSync(dir, { recursive: true });
     const file = join(dir, `run-${started.slice(0, 19).replaceAll(':', '-')}Z.json`);
     writeFileSync(file, json, { flag: 'wx' });
     copyFileSync(file, join(dir, 'latest.json'));
-    console.log(`recorded ${file}`);
+    say(`recorded ${file}`);
   }
   if (OPTIONS.demoKeys) {
     const paths = writeDemoKeys(OPTIONS.demoKeys, contract, [
       { file: 'auditor-1.json', address: a1, secret: str(auditor1Enc.secret) },
       { file: 'auditor-2.json', address: a2, secret: str(auditor2Enc.secret) },
     ]);
-    for (const p of paths) console.log(`demo auditor key ${p}`);
+    for (const p of paths) say(`demo auditor key ${p}`);
   }
-  console.log(`total_wrapped ${fmt(totalWrapped)} DUSD; issuer shadow total ${fmt(shadowTotal)}; match ${run.reconciliation.matches}`);
+  say(`total_wrapped ${fmt(totalWrapped)} DUSD; issuer shadow total ${fmt(shadowTotal)}; match ${run.reconciliation.matches}`);
 }
 
 main().catch((e: unknown) => {
-  console.error(e instanceof Error ? e.message : e);
+  const why = String(e instanceof Error ? e.message : e);
+  console.error(SECRETS.foundIn(why) ? 'stopped; the reason is not shown because it holds a secret key of this run (G-SECRETS)' : why);
   process.exit(1);
 });

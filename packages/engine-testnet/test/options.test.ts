@@ -11,11 +11,11 @@ const ROOT = '/repo';
 const parse = (...argv: string[]) => parseOptions(argv, ROOT, ROOT);
 
 test('without options no key and no other run file is written', () => {
-  assert.deepEqual(parse(), { out: null, demoKeys: null });
+  assert.deepEqual(parse(), { out: null, demoKeys: null, quantumIssuer: false });
 });
 
 test('demo keys go only to .demo-keys or outside the repository, and only with --out', () => {
-  assert.deepEqual(parse('--demo-keys', '.demo-keys', '--out', '.cache/demo/run.json'), { out: '/repo/.cache/demo/run.json', demoKeys: '/repo/.demo-keys' });
+  assert.deepEqual(parse('--demo-keys', '.demo-keys', '--out', '.cache/demo/run.json'), { out: '/repo/.cache/demo/run.json', demoKeys: '/repo/.demo-keys', quantumIssuer: false });
   assert.equal(parse('--demo-keys', '/tmp/keys', '--out', '/tmp/run.json').demoKeys, '/tmp/keys');
   assert.throws(() => parse('--demo-keys', '.demo-keys'), /needs --out/);
   assert.throws(() => parse('--demo-keys', 'web/keys', '--out', '/tmp/run.json'), /must be .demo-keys/);

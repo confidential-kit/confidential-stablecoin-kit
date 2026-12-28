@@ -29,8 +29,16 @@ export interface Refused {
   to: string;
   why: string;
   error: string;
-  /** As the network reports it, e.g. `Error(Contract, #602)`. */
+  /** As the network reports it, e.g. `Error(Contract, #602)`; with its cause when the issuer's smart account refused. */
   code: string;
+}
+
+/** The signature with which the issuer approved registrations, payments and unwraps. */
+export interface Approval {
+  signature: 'ed25519' | 'ML-DSA-65';
+  account: string;
+  /** The contract that checks an ML-DSA signature. */
+  verifier: string | null;
 }
 
 export interface NotSubmitted {
@@ -53,6 +61,7 @@ export interface AppData {
   finalLedger: number;
   /** The run wrote its two auditor keys to files that can be loaded in the page. */
   demoKeys: boolean;
+  approval: Approval;
   /** Address to name: alice, bob, mallory, auditor 1, auditor 2. */
   names: Record<string, string>;
   payer: string;
@@ -70,6 +79,7 @@ interface RawTx {
   ledger: number;
   created_at: string;
   expected_rejection?: string;
+  rejection_cause?: string;
 }
 interface RawCost {
   tx: string;
@@ -84,6 +94,8 @@ export interface RawRun {
   provenance: { started_at: string; final_ledger: number; demo_auditor_keys_written?: boolean };
   contract: string;
   asset: { code: string; decimals: number };
+  /** Missing in older recordings: the issuer then signed with ed25519. */
+  issuer_approval?: { signature: string; account: string; verifier?: string };
   parties: Record<string, { account: string }>;
   transactions: RawTx[];
   issuer_log: { decision: string; step: string; decrypted_amount?: string | null; shadow_balance?: string; tx?: string | null }[];
@@ -107,6 +119,10 @@ const REFUSALS: Record<string, { why: string; from?: string }> = {
   "proof taken from another payload (made for auditor_2's key)": { why: 'The proof is from another payment.' },
   'auditor swapped after the issuer signed': { why: 'Auditor swapped after the issuer signed.' },
   'payment naming a revoked auditor': { why: 'The auditor it names was revoked.' },
+  'approved with another ML-DSA key': { why: "Signed with a key that is not the issuer's." },
+  "one bit of the issuer's ML-DSA signature flipped": { why: "One bit of the issuer's signature was changed." },
+  "issuer's ML-DSA signature taken from another payment": { why: "The issuer's signature is from another payment." },
+  'approved with an ed25519 key': { why: 'Signed with ed25519 instead of ML-DSA.' },
 };
 
 const fail = (what: string): never => {
@@ -128,7 +144,19 @@ export function errorName(expected: string): string {
   return host ? `${host[1]}: ${host[2]}` : fail(`unknown error form "${expected}"`);
 }
 
+/** `Error(Auth, InvalidAction)`, and the cause if there is one. */
+const errorCodes = (t: RawTx): string =>
+  [t.expected_rejection, t.rejection_cause].flatMap((e) => /^Error\([^)]+\)/.exec(e ?? '')?.[0] ?? []).join(', caused by ');
+
 const cost = (c: RawCost): Cost => ({ tx: c.tx, ledger: c.ledger, instructions: c.actual_cpu_instructions, txBytes: c.tx_size_bytes, feeStroops: c.fee_charged_stroops });
+
+function approval(run: RawRun, issuer: string): Approval {
+  const a = run.issuer_approval;
+  if (!a) return { signature: 'ed25519', account: issuer, verifier: null };
+  if (a.signature === 'ed25519') return { signature: a.signature, account: a.account, verifier: null };
+  if (a.signature === 'ML-DSA-65') return { signature: a.signature, account: a.account, verifier: a.verifier ?? fail('no verifier for the ML-DSA signature') };
+  return fail(`unknown issuer signature "${a.signature}"`);
+}
 
 export function buildData(run: RawRun): AppData {
   if (run.schema !== 'sik-ce/testnet-run/v2') fail(`schema ${run.schema} is not sik-ce/testnet-run/v2`);
@@ -165,7 +193,7 @@ export function buildData(run: RawRun): AppData {
     .map((t): Refused => {
       const label = t.label.replace(/^REJECT: /, '');
       const r = REFUSALS[label] ?? fail(`no plain words for the refusal "${label}" (src/model/data.ts)`);
-      return { tx: t.hash, ledger: t.ledger, time: t.created_at, from: account(r.from ?? 'alice'), to: account('bob'), why: r.why, error: errorName(t.expected_rejection!), code: /^Error\([^)]+\)/.exec(t.expected_rejection!)![0] };
+      return { tx: t.hash, ledger: t.ledger, time: t.created_at, from: account(r.from ?? 'alice'), to: account('bob'), why: r.why, error: errorName(t.rejection_cause ?? t.expected_rejection!), code: errorCodes(t) };
     });
 
   const notSubmitted = run.issuer_log
@@ -183,6 +211,7 @@ export function buildData(run: RawRun): AppData {
     startedAt: run.provenance.started_at,
     finalLedger: run.provenance.final_ledger,
     demoKeys: run.provenance.demo_auditor_keys_written ?? false,
+    approval: approval(run, account('issuer')),
     names,
     payer: account('alice'),
     auditor: audited.auditor!,

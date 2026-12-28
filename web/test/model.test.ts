@@ -57,6 +57,33 @@ test('the runner label of the replaced proof is understood in its old and its ne
   assert.deepEqual(buildData(run).refused, data.refused);
 });
 
+test('a recording without the field was signed with ed25519, by the issuer of that run', () => {
+  assert.equal(raw().issuer_approval, undefined);
+  assert.deepEqual(data.approval, { signature: 'ed25519', account: raw().parties.issuer!.account, verifier: null });
+});
+
+test('an ML-DSA run names the account and the verifier, and its refusals have plain words', () => {
+  const run = raw();
+  run.issuer_approval = { signature: 'ML-DSA-65', account: 'CACCOUNT', verifier: 'CVERIFIER' };
+  const labels: [string, string, string][] = [
+    ['approved with another ML-DSA key', 'Error(Contract, #3003) ExternalVerificationFailed', 'ExternalVerificationFailed'],
+    ["one bit of the issuer's ML-DSA signature flipped", 'Error(Crypto, InvalidInput) ML-DSA signature does not verify', 'Crypto: InvalidInput'],
+    ["issuer's ML-DSA signature taken from another payment", 'Error(Crypto, InvalidInput) ML-DSA signature does not verify', 'Crypto: InvalidInput'],
+    ['approved with an ed25519 key', 'Error(Contract, #3002) UnvalidatedContext: the rule does not list this signer', 'UnvalidatedContext'],
+  ];
+  const like = run.transactions.find((t) => t.expected_rejection)!;
+  const hash = (i: number) => String(i).repeat(64);
+  run.transactions.push(...labels.map(([label, cause], i) => ({ ...like, hash: hash(i), label: `REJECT: ${label}`, expected_rejection: "Error(Auth, InvalidAction) host auth failure (the issuer's account refused the signature)", rejection_cause: cause })));
+  const built = buildData(run);
+  assert.deepEqual(built.approval, { signature: 'ML-DSA-65', account: 'CACCOUNT', verifier: 'CVERIFIER' });
+  assert.equal(built.refused.length, 12);
+  for (const [i, [, cause, name]] of labels.entries()) {
+    const r = built.refused.find((x) => x.tx === hash(i))!;
+    assert.deepEqual([r.error, r.code], [name, `Error(Auth, InvalidAction), caused by ${/^Error\([^)]+\)/.exec(cause)![0]}`]);
+    assert.match(r.why, /^[A-Z].+\.$/);
+  }
+});
+
 test('a run file that the page cannot describe stops the build', () => {
   const change = (f: (r: RawRun) => void) => () => {
     const r = raw();
@@ -64,6 +91,7 @@ test('a run file that the page cannot describe stops the build', () => {
     buildData(r);
   };
   assert.throws(change((r) => (r.schema = 'x')), /schema/);
+  assert.throws(change((r) => (r.issuer_approval = { signature: 'other', account: 'C' })), /unknown issuer signature/);
   assert.throws(change((r) => (r.transactions.find((t) => t.expected_rejection)!.label = 'REJECT: new case')), /no plain words/);
   assert.throws(change((r) => (r.auditor_log.auditor_1.amount = '1.0000000')), /different amounts/);
   assert.throws(change((r) => (r.issuer_log.find((l) => l.tx && l.decrypted_amount)!.decrypted_amount = null)), /issuer did not open/);

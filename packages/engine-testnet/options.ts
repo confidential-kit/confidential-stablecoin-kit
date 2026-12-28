@@ -9,15 +9,18 @@ export interface RunOptions {
   out: string | null;
   /** Folder for the two demo auditor keys. Null: every key is discarded at exit. */
   demoKeys: string | null;
+  /** The issuer approves with an ML-DSA-65 key held by a smart account, not with an ed25519 key. */
+  quantumIssuer: boolean;
 }
 
 /**
  * `--out <file>` writes the run there and leaves the recording alone. `--demo-keys <dir>` also
  * writes the two auditor keys, and needs `--out`: a recording made with known keys must never
  * replace the committed one. Inside the repository keys go only to `.demo-keys/` (git-ignored).
+ * `--quantum-issuer` changes who signs for the issuer, and none of these rules.
  */
 export function parseOptions(argv: string[], root: string, cwd = process.cwd()): RunOptions {
-  const { values } = parseArgs({ args: argv, options: { out: { type: 'string' }, 'demo-keys': { type: 'string' } }, strict: true });
+  const { values } = parseArgs({ args: argv, options: { out: { type: 'string' }, 'demo-keys': { type: 'string' }, 'quantum-issuer': { type: 'boolean', default: false } }, strict: true });
   const path = (v: string | undefined) => (v ? resolve(cwd, v) : null);
   const out = path(values.out);
   const demoKeys = path(values['demo-keys']);
@@ -29,7 +32,7 @@ export function parseOptions(argv: string[], root: string, cwd = process.cwd()):
   if (demoKeys && inside(demoKeys) && relative(root, demoKeys).split(sep)[0] !== '.demo-keys') throw new Error('--demo-keys inside the repository must be .demo-keys, which git ignores (G-SECRETS)');
   const fixtures = join(root, 'fixtures');
   if (out && (out === fixtures || out.startsWith(fixtures + sep))) throw new Error('--out must not be in fixtures/, where the recordings are');
-  return { out, demoKeys };
+  return { out, demoKeys, quantumIssuer: values['quantum-issuer'] };
 }
 
 export interface DemoKey {

@@ -6,6 +6,10 @@ import type { Provenance } from './ui/kit';
 
 export const run: AppData = raw;
 
+/** The issuer's signature in this run, in words. */
+export const quantumIssuer = run.approval.signature === 'ML-DSA-65';
+export const issuerSignature = quantumIssuer ? 'a quantum-resistant signature (ML-DSA-65)' : 'an ed25519 signature';
+
 export const nameOf = (address: string): string => run.names[address] ?? address;
 export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const explorerContract = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;

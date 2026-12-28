@@ -2,14 +2,14 @@
 import type { ReactNode } from 'react';
 import type { Cost } from '../model/data';
 import { formatUnits } from '../model/open';
-import { explorerContract, recorded, run } from '../run';
+import { explorerContract, issuerSignature, quantumIssuer, recorded, run } from '../run';
 import { DataTable, GateNotice, ProvenanceChip, UnknownValue, formatLedger, truncateMiddle } from '../ui/kit';
 import { Section, TxLink } from './common';
 
 const STEPS: [string, string][] = [
   ['The payer allows an auditor', 'The auditor registers a public key with the contract. The payer then allows that auditor, by name, on the ledger.'],
   ['The payer encrypts one amount several times', 'One copy each for the payer, the receiver and the issuer, and one for the auditor if the payment names one.'],
-  ['The issuer checks and signs', 'The issuer decrypts its copy, checks the amount against its own records, and signs this exact payment.'],
+  ['The issuer checks and signs', `The issuer decrypts its copy, checks the amount against its own records, and signs this exact payment. In this run it used ${issuerSignature}.`],
   ['The contract checks', 'It verifies a proof that all copies hold the same amount, that the payer allowed the auditor, and that the issuer signed. Otherwise it refuses.'],
   ['The auditor opens', 'The encrypted copies are in the contract event. The auditor decrypts on its own computer; nobody has to be asked.'],
 ];
@@ -31,6 +31,12 @@ const LIMITS: [string, string][] = [
   ['Unaudited, and testnet only.', 'No outside cryptographer has reviewed it. Do not hold value with it.'],
 ];
 
+/** Shown when the issuer approved with ML-DSA: what that signature does not cover. */
+const QUANTUM_LIMITS: [string, string][] = [
+  ["Only the issuer's approval is quantum-resistant.", 'The amounts use elliptic-curve encryption, so a future quantum computer could read recorded ones. Payer, auditor and admin accounts, the account that issues DUSD, transaction fees and the network itself still use ed25519.'],
+  ['The ML-DSA parts are unaudited too.', "The issuer's smart account and the contract that checks its signature come from pq-kit. Neither pq-kit nor this kit has been audited."],
+];
+
 const COSTS: { what: string; cost: Cost }[] = [
   { what: 'No auditor', cost: run.costs.without },
   { what: 'One auditor', cost: run.costs.with },
@@ -48,6 +54,14 @@ function Added({ children, pick }: { children: ReactNode; pick: (c: Cost) => num
     <span className="whitespace-nowrap">
       {r} more {children}
     </span>
+  );
+}
+
+function ContractLink({ id }: { id: string }) {
+  return (
+    <a href={explorerContract(id)} target="_blank" rel="noreferrer noopener" title={id} className="font-mono text-xs text-accent underline-offset-2 hover:underline">
+      {truncateMiddle(id, 8, 6)}
+    </a>
   );
 }
 
@@ -139,7 +153,7 @@ export function How() {
 
       <Section title="Limits">
         <dl className="max-w-3xl">
-          {LIMITS.map(([title, text]) => (
+          {[...(quantumIssuer ? QUANTUM_LIMITS : []), ...LIMITS].map(([title, text]) => (
             <div key={title} className="grid gap-x-4 gap-y-0.5 border-t border-line py-3 text-sm first:border-t-0 first:pt-0 md:grid-cols-[19rem_minmax(0,1fr)]">
               <dt className="font-medium text-ink">{title}</dt>
               <dd className="text-ink-2">{text}</dd>
@@ -147,11 +161,13 @@ export function How() {
           ))}
         </dl>
         <p className="mt-5 text-sm text-ink-2">
-          Contract{' '}
-          <a href={explorerContract(run.contract)} target="_blank" rel="noreferrer noopener" title={run.contract} className="font-mono text-xs text-accent underline-offset-2 hover:underline">
-            {truncateMiddle(run.contract, 8, 6)}
-          </a>{' '}
-          on Stellar testnet.
+          Contract <ContractLink id={run.contract} /> on Stellar testnet.
+          {run.approval.verifier && (
+            <>
+              {' '}
+              The issuer approves from the smart account <ContractLink id={run.approval.account} />, which asks the verifier contract <ContractLink id={run.approval.verifier} /> to check its ML-DSA signature.
+            </>
+          )}
         </p>
       </Section>
     </>

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Landing view: one list of payments, read by four parties.
-import { useRef, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Bank, Eye, MagnifyingGlass, PaperPlaneTilt } from '@phosphor-icons/react';
 import type { Accepted, Refused, Role } from '../model/data';
 import { ROLES, readable, reading } from '../model/view';
-import { nameOf, recorded, run } from '../run';
+import { issuerSignature, nameOf, quantumIssuer, recorded, run } from '../run';
 import { ProvenanceChip, UnknownValue, cn } from '../ui/kit';
 import { Parties, TxLink, When, cipherPreview } from './common';
 import { LiveButton, LiveNote, useLive } from './LiveRead';
@@ -29,7 +29,24 @@ const ROLE: Record<Role, { label: string; who: string; icon: ReactNode; says: Re
       </>
     ),
   },
-  issuer: { label: 'Issuer', who: `issuer of ${run.asset}`, icon: <Bank aria-hidden />, says: 'The issuer reads every amount and must sign every payment before the contract accepts it.' },
+  issuer: {
+    label: 'Issuer',
+    who: quantumIssuer ? 'approves payments' : `issuer of ${run.asset}`, // with ML-DSA another account issues the asset
+    icon: <Bank aria-hidden />,
+    says: (
+      <>
+        {`The issuer reads every amount and must sign every payment before the contract accepts it. In this run it approved them with ${issuerSignature}.`}
+        {quantumIssuer && (
+          <>
+            {' '}
+            <a href="#/how" className="whitespace-nowrap text-accent underline">
+              See the limits
+            </a>
+          </>
+        )}
+      </>
+    ),
+  },
 };
 
 function RoleSwitch({ role, onChange }: { role: Role; onChange: (r: Role) => void }) {
@@ -129,7 +146,12 @@ function RefusedRow({ r }: { r: Refused }) {
         </span>
       </td>
       <td className={cn(td, 'hidden font-mono text-xs text-ink-2 md:table-cell')} title={r.code}>
-        {r.error}
+        {r.error.split(/(?<=[a-z])(?=[A-Z])/).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && <wbr />}
+            {part}
+          </Fragment>
+        ))}
       </td>
       <td className={cn(td, 'hidden xl:table-cell')}>
         <When time={r.time} ledger={r.ledger} />

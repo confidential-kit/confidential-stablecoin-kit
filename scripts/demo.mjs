@@ -4,6 +4,8 @@
 //   pnpm demo              build, make one fresh testnet run with throwaway keys, write the two
 //                          auditor keys to .demo-keys/, and serve the page for that run
 //   pnpm demo --recorded   build and serve the page for the committed recording: no keys, no testnet
+//   --quantum-issuer       with a fresh run: the issuer approves payments with a quantum-resistant
+//                          signature (ML-DSA) from a smart account; not together with --recorded
 //   --port <n>             port on 127.0.0.1 (default 4330, or the next free one)
 //
 // The run file and the page go to .cache/demo/ (git-ignored). The committed recording is not touched.
@@ -26,12 +28,13 @@ function stop(message) {
 
 function options() {
   try {
-    const { values } = parseArgs({ options: { recorded: { type: 'boolean', default: false }, port: { type: 'string', default: '4330' } } });
+    const { values } = parseArgs({ options: { recorded: { type: 'boolean', default: false }, 'quantum-issuer': { type: 'boolean', default: false }, port: { type: 'string', default: '4330' } } });
     const port = Number(values.port);
     if (!Number.isInteger(port) || port < 1024 || port > 65_000) stop(`--port must be a number from 1024 to 65000, not "${values.port}"`);
-    return { recorded: values.recorded, port };
+    if (values.recorded && values['quantum-issuer']) stop('--quantum-issuer needs a fresh run, so it does not go with --recorded');
+    return { recorded: values.recorded, quantum: values['quantum-issuer'], port };
   } catch (e) {
-    return stop(`${e.message}\nUsage: pnpm demo [--recorded] [--port <n>]`);
+    return stop(`${e.message}\nUsage: pnpm demo [--recorded | --quantum-issuer] [--port <n>]`);
   }
 }
 
@@ -61,7 +64,7 @@ async function freePort(from) {
   return stop(`no free port from ${from} to ${from + 19}. Choose one with --port`);
 }
 
-const { recorded, port: wanted } = options();
+const { recorded, quantum, port: wanted } = options();
 const SITE = join(OUT, recorded ? 'site-recorded' : 'site'); // so that one demo does not replace the page of another
 
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -76,7 +79,7 @@ if (!recorded) {
   step('Build the ce tool', 'cargo', ['build', '--locked', '-p', 'sik-ce-client', '--bin', 'ce']);
   step('Build the contract', 'bash', ['scripts/confidential-engine/build-wasm.sh']);
   rmSync(RUN, { force: true }); // the keys of an earlier demo stay until this run succeeds and replaces them
-  step('Make one run on Stellar testnet (about four minutes)', process.execPath, ['--network-family-autoselection-attempt-timeout=3000', 'run.ts', '--demo-keys', KEYS, '--out', RUN], { cwd: join(ROOT, 'packages/engine-testnet') });
+  step('Make one run on Stellar testnet (about four minutes)', process.execPath, ['--network-family-autoselection-attempt-timeout=3000', 'run.ts', '--demo-keys', KEYS, '--out', RUN, ...(quantum ? ['--quantum-issuer'] : [])], { cwd: join(ROOT, 'packages/engine-testnet') });
 }
 step('Build the page', VITE, ['build', '--outDir', SITE, '--logLevel', 'warn'], { cwd: join(ROOT, 'web'), env: { SIK_RUN: recorded ? undefined : RUN } });
 

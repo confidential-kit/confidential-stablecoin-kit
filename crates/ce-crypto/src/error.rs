@@ -29,8 +29,8 @@ pub enum CryptoError {
     TranscriptIncomplete,
     /// The backend for the requested operation is not wired (skeleton).
     BackendUnavailable,
-    /// The input asks for a feature outside this build (for example the auditor channel,
-    /// CE-025); rejected rather than ignored.
+    /// The input asks for a feature outside this build, or names an auditor in one place and not
+    /// in another (SPEC.md 14.3); rejected rather than ignored.
     FeatureUnsupported,
     /// A host or library call failed (for example the hash backend could not allocate).
     BackendFailure,

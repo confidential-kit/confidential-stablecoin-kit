@@ -21,6 +21,11 @@ std = []
 
 [dependencies]
 
+[dev-dependencies]
+# Integration tests only: the native backend (hashing, curve calls) and the vector files.
+sik-ce-client = { workspace = true }
+serde_json = { workspace = true }
+
 # Engine lint levels (the kit root [workspace.lints] has no clippy table; ../confidential-engine had
 # these at its workspace level), stated here so they are unchanged.
 [lints.rust]

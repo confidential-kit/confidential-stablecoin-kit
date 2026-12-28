@@ -2,30 +2,31 @@
 //! Transfer ciphertexts, the transfer-validity prover (CE-016, CE-017, CE-018) and decryption.
 //!
 //! DEMO-ONLY. Amounts are encrypted from the public; visible to the issuer; not zero-knowledge
-//! (G-ZK). The proof shows every channel encrypts the same limb values; it does not prove range
+//! (G-ZK). A payment that names an auditor carries one more copy, which that auditor can read
+//! (SPEC.md section 14). The proof shows every channel encrypts the same limb values; it does not prove range
 //! or affordability (the issuer checks those before co-signing).
 
 use ark_bn254::{Fr, G1Affine, G1Projective};
 use ark_ec::AffineRepr;
 use sik_ce_crypto::domain::DomainTag;
-use sik_ce_crypto::encoding::{G1Point, Scalar};
+use sik_ce_crypto::encoding::G1Point;
 use sik_ce_crypto::limbs::{join_limbs, split_u64, AMOUNT_LIMBS, LIMB_BITS};
 use sik_ce_crypto::params::GEN_H;
 use sik_ce_crypto::sigma::{
-    transfer_challenges, TransferContext, TransferProof, TransferValidityStatement, EQS_PER_LIMB,
-    RESPONSES_PER_LIMB, TRANSFER_PROOF_A_LEN, TRANSFER_PROOF_LEN,
+    transfer_challenges, TransferContext, TransferValidityStatement, RESPONSES_PER_LIMB,
+    RESPONSES_PER_LIMB_AUDITED, TRANSFER_PROOF_LEN_AUDITED,
 };
-use sik_ce_crypto::types::{ElGamalCt, TransferCiphertexts, TRANSFER_CT_LEN_NO_AUDITOR};
+use sik_ce_crypto::types::{ElGamalCt, TransferCiphertexts, TRANSFER_CT_LEN_WITH_AUDITOR};
 use sik_ce_crypto::CryptoError;
 
 use crate::bsgs::Bsgs;
-use crate::keys::{HolderKey, IssuerKey};
+use crate::keys::{AuditorKey, HolderKey, IssuerKey};
 use crate::native::{fr_from, fr_to, g1_from, g1p_to, NativeBackend};
 use crate::rng::{hedged_nonce, random_fr};
 
-/// Canonical wire bytes of a bundle without auditor channel (SPEC.md 3.2).
+/// Canonical wire bytes of a bundle, with the auditor copy last if there is one (SPEC.md 3.2).
 pub fn ciphertexts_to_wire(c: &TransferCiphertexts) -> Vec<u8> {
-    let mut out = Vec::with_capacity(TRANSFER_CT_LEN_NO_AUDITOR);
+    let mut out = Vec::with_capacity(TRANSFER_CT_LEN_WITH_AUDITOR);
     for p in c
         .commitments
         .iter()
@@ -47,16 +48,16 @@ pub fn ciphertexts_to_wire(c: &TransferCiphertexts) -> Vec<u8> {
     out
 }
 
-/// Output of [`prove_transfer`].
+/// Output of [`prove_transfer`] and [`prove_transfer_audited`].
 #[derive(Clone, Debug)]
 pub struct ProvenTransfer {
     /// The ciphertext bundle.
     pub ciphertexts: TransferCiphertexts,
-    /// Its canonical wire bytes (1,280 B).
+    /// Its canonical wire bytes (1,280 B, or 1,792 B with an auditor copy).
     pub ciphertexts_wire: Vec<u8>,
     /// The context hash the proof is bound to (computed by the caller's closure).
     pub context_hash: [u8; 32],
-    /// The 1,664-byte proof.
+    /// The proof (1,664 B, or 2,304 B with an auditor copy).
     pub proof: Vec<u8>,
 }
 
@@ -74,12 +75,51 @@ pub fn prove_transfer(
     issuer_key: &G1Point,
     amount: u64,
 ) -> Result<ProvenTransfer, CryptoError> {
+    prove(
+        context_for_bundle,
+        sender_key,
+        receiver_key,
+        issuer_key,
+        None,
+        amount,
+    )
+}
+
+/// As [`prove_transfer`], with one more encrypted copy of the amount for `auditor_key`
+/// (SPEC.md 14.3).
+pub fn prove_transfer_audited(
+    context_for_bundle: ContextFn<'_>,
+    sender_key: &G1Point,
+    receiver_key: &G1Point,
+    issuer_key: &G1Point,
+    auditor_key: &G1Point,
+    amount: u64,
+) -> Result<ProvenTransfer, CryptoError> {
+    prove(
+        context_for_bundle,
+        sender_key,
+        receiver_key,
+        issuer_key,
+        Some(auditor_key),
+        amount,
+    )
+}
+
+fn prove(
+    context_for_bundle: ContextFn<'_>,
+    sender_key: &G1Point,
+    receiver_key: &G1Point,
+    issuer_key: &G1Point,
+    auditor_key: Option<&G1Point>,
+    amount: u64,
+) -> Result<ProvenTransfer, CryptoError> {
     let g = G1Affine::generator();
     let h = g1_from(&GEN_H)?;
     let ps = g1_from(sender_key)?;
     let pr = g1_from(receiver_key)?;
     let pi = g1_from(issuer_key)?;
-    for k in [ps, pr, pi] {
+    let pa = auditor_key.map(g1_from).transpose()?;
+    for k in [ps, pr, pi].into_iter().chain(pa) {
         if k.is_zero() {
             return Err(CryptoError::IdentityNotAllowed);
         }
@@ -88,14 +128,17 @@ pub fn prove_transfer(
     let mut v = [Fr::from(0u64); AMOUNT_LIMBS];
     let mut r = [Fr::from(0u64); AMOUNT_LIMBS];
     let mut rho = [Fr::from(0u64); AMOUNT_LIMBS];
+    let mut sig = [Fr::from(0u64); AMOUNT_LIMBS];
+    let empty = [ElGamalCt {
+        e1: G1Point::IDENTITY,
+        e2: G1Point::IDENTITY,
+    }; AMOUNT_LIMBS];
+    let mut copy = empty;
     let mut cts = TransferCiphertexts {
         commitments: [G1Point::IDENTITY; AMOUNT_LIMBS],
         sender_handles: [G1Point::IDENTITY; AMOUNT_LIMBS],
         receiver_handles: [G1Point::IDENTITY; AMOUNT_LIMBS],
-        issuer: [ElGamalCt {
-            e1: G1Point::IDENTITY,
-            e2: G1Point::IDENTITY,
-        }; AMOUNT_LIMBS],
+        issuer: empty,
         auditor: None,
     };
     for i in 0..AMOUNT_LIMBS {
@@ -110,7 +153,15 @@ pub fn prove_transfer(
             e1: g1p_to(&(g * rho[i])),
             e2: g1p_to(&(g * v[i] + pi * rho[i])),
         };
+        if let Some(pa) = pa {
+            sig[i] = random_fr();
+            copy[i] = ElGamalCt {
+                e1: g1p_to(&(g * sig[i])),
+                e2: g1p_to(&(g * v[i] + pa * sig[i])),
+            };
+        }
     }
+    cts.auditor = pa.map(|_| copy);
     let wire = ciphertexts_to_wire(&cts);
     let context_hash = context_for_bundle(&wire)?;
     let st = TransferValidityStatement {
@@ -119,59 +170,70 @@ pub fn prove_transfer(
             sender_key,
             receiver_key,
             issuer_key,
-            auditor_key: None,
+            auditor_key,
         },
         ciphertexts: &cts,
     };
 
     // Hedged nonces over (witness, statement bytes).
-    let mut stmt = Vec::with_capacity(32 + 3 * 64 + wire.len());
+    let mut stmt = Vec::with_capacity(32 + 4 * 64 + wire.len());
     stmt.extend_from_slice(&context_hash);
     stmt.extend_from_slice(&sender_key.to_be_bytes());
     stmt.extend_from_slice(&receiver_key.to_be_bytes());
     stmt.extend_from_slice(&issuer_key.to_be_bytes());
+    if let Some(k) = auditor_key {
+        stmt.extend_from_slice(&k.to_be_bytes());
+    }
     stmt.extend_from_slice(&wire);
-    let mut a = [[G1Point::IDENTITY; EQS_PER_LIMB]; AMOUNT_LIMBS];
-    let mut k = [[Fr::from(0u64); RESPONSES_PER_LIMB]; AMOUNT_LIMBS];
+    // Wire order (SPEC.md 3.3): all commitments `A_j` limb by limb, then all responses. The
+    // auditor's equations and response come last within each limb.
+    let mut proof = Vec::with_capacity(TRANSFER_PROOF_LEN_AUDITED);
+    let mut k = [[Fr::from(0u64); RESPONSES_PER_LIMB_AUDITED]; AMOUNT_LIMBS];
     for i in 0..AMOUNT_LIMBS {
-        let mut wit = Vec::with_capacity(97);
+        let mut wit = Vec::with_capacity(129);
         wit.push(i as u8);
         for x in [v[i], r[i], rho[i]] {
             wit.extend_from_slice(&fr_to(&x).to_be_bytes());
         }
-        let [kv, kr, krho] = [b"kv" as &[u8], b"kr", b"krho"]
-            .map(|l| hedged_nonce(DomainTag::TransferValidity, l, &wit, &stmt));
-        k[i] = [kv, kr, krho];
-        a[i] = [
-            g1p_to(&(g * kv + h * kr)),
-            g1p_to(&(ps * kr)),
-            g1p_to(&(pr * kr)),
-            g1p_to(&(g * krho)),
-            g1p_to(&(g * kv + pi * krho)),
+        if pa.is_some() {
+            wit.extend_from_slice(&fr_to(&sig[i]).to_be_bytes());
+        }
+        let nonce = |label: &[u8]| hedged_nonce(DomainTag::TransferValidity, label, &wit, &stmt);
+        let [kv, kr, krho] = [b"kv" as &[u8], b"kr", b"krho"].map(nonce);
+        let mut a = vec![
+            g * kv + h * kr,
+            ps * kr,
+            pr * kr,
+            g * krho,
+            g * kv + pi * krho,
         ];
+        k[i][..3].copy_from_slice(&[kv, kr, krho]);
+        if let Some(pa) = pa {
+            let ksig = nonce(b"ksig");
+            k[i][3] = ksig;
+            a.extend([g * ksig, g * kv + pa * ksig]);
+        }
+        for p in &a {
+            proof.extend_from_slice(&g1p_to(p).to_be_bytes());
+        }
     }
-    let mut proof = TransferProof {
-        a,
-        z: [[Scalar::ZERO; RESPONSES_PER_LIMB]; AMOUNT_LIMBS],
-    };
-    let a_bytes = proof.to_wire();
-    let (e, _) = transfer_challenges(&NativeBackend, &st, &a_bytes[..TRANSFER_PROOF_A_LEN], None)?;
+    let (e, _) = transfer_challenges(&NativeBackend, &st, &proof, None)?;
     let e = fr_from(&e);
+    let responses = match pa {
+        Some(_) => RESPONSES_PER_LIMB_AUDITED,
+        None => RESPONSES_PER_LIMB,
+    };
     for i in 0..AMOUNT_LIMBS {
-        let [kv, kr, krho] = k[i];
-        proof.z[i] = [
-            fr_to(&(kv + e * v[i])),
-            fr_to(&(kr + e * r[i])),
-            fr_to(&(krho + e * rho[i])),
-        ];
+        let witness = [v[i], r[i], rho[i], sig[i]];
+        for (k, x) in k[i].iter().zip(&witness).take(responses) {
+            proof.extend_from_slice(&fr_to(&(*k + e * x)).to_be_bytes());
+        }
     }
-    let proof_wire = proof.to_wire();
-    debug_assert_eq!(proof_wire.len(), TRANSFER_PROOF_LEN);
     Ok(ProvenTransfer {
         ciphertexts: cts,
         ciphertexts_wire: wire,
         context_hash,
-        proof: proof_wire.to_vec(),
+        proof,
     })
 }
 
@@ -215,13 +277,43 @@ pub fn issuer_decrypt_limbs(
     cts: &TransferCiphertexts,
     table: &Bsgs,
 ) -> Result<[Option<u64>; AMOUNT_LIMBS], CryptoError> {
+    elgamal_limbs(&cts.issuer, |e1| key.mul_e1(e1), table)
+}
+
+/// `E2 - x*E1 = v*G` per limb, solved with the table; `mul_e1` computes `x*E1`.
+fn elgamal_limbs(
+    channel: &[ElGamalCt; AMOUNT_LIMBS],
+    mul_e1: impl Fn(&G1Point) -> Result<G1Projective, CryptoError>,
+    table: &Bsgs,
+) -> Result<[Option<u64>; AMOUNT_LIMBS], CryptoError> {
     let mut out = [None; AMOUNT_LIMBS];
-    #[allow(clippy::needless_range_loop)]
-    for i in 0..AMOUNT_LIMBS {
-        let vg = G1Projective::from(g1_from(&cts.issuer[i].e2)?) - key.mul_e1(&cts.issuer[i].e1)?;
-        out[i] = table.solve(&vg);
+    for (o, ct) in out.iter_mut().zip(channel) {
+        let vg = G1Projective::from(g1_from(&ct.e2)?) - mul_e1(&ct.e1)?;
+        *o = table.solve(&vg);
     }
     Ok(out)
+}
+
+/// Decrypt the auditor copy of a transfer. `Ok(None)`: wrong key, or a part of the amount is out
+/// of range (SPEC.md 14.6). `Err(FeatureUnsupported)`: the transfer carries no auditor copy.
+pub fn auditor_decrypt_transfer(
+    key: &AuditorKey,
+    cts: &TransferCiphertexts,
+    table: &Bsgs,
+) -> Result<Option<u64>, CryptoError> {
+    let copy = cts
+        .auditor
+        .as_ref()
+        .ok_or(CryptoError::FeatureUnsupported)?;
+    let found = elgamal_limbs(copy, |e1| key.mul_e1(e1), table)?;
+    let mut limbs = [0u16; AMOUNT_LIMBS];
+    for (l, x) in limbs.iter_mut().zip(found) {
+        match x.and_then(|x| u16::try_from(x).ok()) {
+            Some(x) => *l = x,
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(join_limbs(&limbs)))
 }
 
 /// Check a holder's claimed balance `b` against an on-chain twisted ciphertext `C || D`:

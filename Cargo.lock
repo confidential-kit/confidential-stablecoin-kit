@@ -1650,6 +1650,10 @@ dependencies = [
 [[package]]
 name = "sik-ce-crypto"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "sik-ce-client",
+]
 
 [[package]]
 name = "sik-ce-testvectors"
@@ -1657,6 +1661,15 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sik-ce-crypto",
+]
+
+[[package]]
+name = "sik-ce-web"
+version = "0.0.0"
+dependencies = [
+ "getrandom",
+ "sik-ce-client",
  "sik-ce-crypto",
 ]
 

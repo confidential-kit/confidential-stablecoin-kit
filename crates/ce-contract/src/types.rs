@@ -21,6 +21,16 @@ pub struct AuditorKeyInfo {
     pub activate_at_ledger: u32,
 }
 
+/// A registered auditor (SPEC.md 14.1).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AuditorInfo {
+    /// ElGamal public key `P_A = x_A*G` (64 bytes, G1).
+    pub key: BytesN<64>,
+    /// Ledger of the registration.
+    pub registered_at_ledger: u32,
+}
+
 /// Issuer encryption key record (not the issuer's Stellar auth account).
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -130,6 +140,8 @@ pub struct TransferPayload {
     pub valid_until_ledger: u32,
     /// Replacement balance hint for the sender (self-protecting; unverified).
     pub new_sender_hint: Bytes,
+    /// Auditor named by the payer, if any (SPEC.md 14.3).
+    pub auditor: Option<Address>,
 }
 
 /// Payload of `unwrap` and `request_unwrap` (XDR-encoded in `data`).
@@ -167,6 +179,10 @@ pub enum DataKey {
     UnwrapWindow,
     /// `AccountState` (persistent).
     Account(Address),
+    /// `AuditorInfo` (persistent), by auditor.
+    Auditor(Address),
+    /// `u32`, ledger of the grant (persistent), by `(account, auditor)`.
+    AuditorGrant(Address, Address),
 }
 
 /// SEP-41 metadata copied from the underlying token.

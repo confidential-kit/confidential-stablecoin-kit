@@ -38,7 +38,7 @@ pub const ELGAMAL_CT_LEN: usize = 2 * G1_LEN;
 /// All ciphertexts attached to one confidential transfer (stage 1 layout).
 ///
 /// Per limb: one shared commitment, a handle for the sender and one for the receiver, an issuer
-/// ElGamal ciphertext, and (if an auditor key is active) an auditor ElGamal ciphertext.
+/// ElGamal ciphertext, and (if the payment names an auditor) an auditor ElGamal ciphertext.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransferCiphertexts {
     /// Shared per-limb commitments `C_i`.
@@ -49,7 +49,7 @@ pub struct TransferCiphertexts {
     pub receiver_handles: [G1Point; AMOUNT_LIMBS],
     /// Issuer channel, independent randomness per limb.
     pub issuer: [ElGamalCt; AMOUNT_LIMBS],
-    /// Auditor channel, present iff an auditor key is active at the bound epoch.
+    /// Auditor channel, present iff the payment names an auditor (SPEC.md section 14).
     pub auditor: Option<[ElGamalCt; AMOUNT_LIMBS]>,
 }
 

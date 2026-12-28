@@ -165,7 +165,7 @@ Legend for gates: C = G-CRYPTO, Z = G-ZK (wording), V = G-VALUE, L = G-LEGAL, S 
 * Deps: CE-013, CE-016, CE-017, CE-008. Gates: C, Z. Files: `crates/sik-ce-client/src/prover.rs`, `SPEC.md` 3.3 (freeze the proof wire form).
 * Work: hedged nonces (N1), CSPRNG randomness (N2, N4), zeroisation, no logging of secrets.
 * Acceptance: produces proofs the CE-019 verifier accepts for with/without auditor; deterministic under a fixed seed for vectors; a test that nonce reuse is not possible through the API.
-* Test: `cargo test -p sik-ce-client prover`. Status: IN-PROGRESS 2026-11-08. Partial: transfer prover without auditor channel; proofs verify on the Soroban host; rng module prevents nonce reuse. Auditor variant not built. Zeroisation: only `HolderKey`/`IssuerKey` wipe their own scalar on drop (2026-11-08 fix pass); `secret()` copies, prover intermediates and BSGS are not wiped and nothing is constant time (RISKS.md R22).
+* Test: `cargo test -p sik-ce-client prover`. Status: IN-PROGRESS 2026-11-08. Partial: transfer prover without auditor channel; proofs verify on the Soroban host; rng module prevents nonce reuse. Auditor variant (payer-chosen, SPEC section 14) built 2026-12-27. Zeroisation: only `HolderKey`/`IssuerKey`/`AuditorKey` wipe their own scalar on drop (2026-11-08 fix pass; `AuditorKey` 2026-12-27); `secret()` copies, prover intermediates and BSGS are not wiped and nothing is constant time (RISKS.md R22).
 
 ### CE-019: Transfer-validity verifier and negative tests
 * Deps: CE-013, CE-015, CE-008. Gates: C, Z. Files: `crates/sik-ce-crypto/src/sigma.rs`.

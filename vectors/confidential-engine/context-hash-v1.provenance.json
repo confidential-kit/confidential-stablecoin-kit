@@ -1,0 +1,13 @@
+{
+  "file": "context-hash-v1.json",
+  "generator": "reference/confidential-engine/gen_context_hash_vectors.py",
+  "generator_language": "python",
+  "python_version": "3.14.10",
+  "generated_on": "2026-12-27",
+  "source": "docs/confidential-engine/SPEC.md sections 7, 14.2 and 14.4; public inputs of context_hash/v1_testnet_transfer from fixtures/confidential-engine/testnet-run/run-2026-11-08.json; auditor addresses are placeholders with no key",
+  "independent_of": [
+    "crates/ce-crypto (Rust)"
+  ],
+  "contains_secrets": false,
+  "command": "reference/confidential-engine/gen_context_hash_vectors.py"
+}

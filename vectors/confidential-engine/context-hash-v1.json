@@ -1,0 +1,149 @@
+{
+  "format_version": 1,
+  "suite": "context-hash-v1",
+  "description": "Issuer context hash (SHA-256 over framed fields), with and without an auditor.",
+  "vectors": [
+    {
+      "id": "context_hash/v1_testnet_transfer",
+      "kind": "context_hash",
+      "input": {
+        "contract": "00000012000000018f15e82379feddbefc93ef181207be38f3c17578c0150809f4c0c8a0e174fc30",
+        "network_id": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+        "op": 1,
+        "from": "0000001200000000000000003ba4242e735d651cf7b5ec0461a42c4598f37bc39eb01e3db707020a4918dcf0",
+        "to": "000000120000000000000000429b1f37b7c4c27f54d30eec475d056c156abbdeb2e5ad6526da19d428c6ed95",
+        "operator": "",
+        "from_version": 1,
+        "issuer_epoch": 1,
+        "auditor_epoch": 0,
+        "range_mode": 0,
+        "valid_until": 5627461,
+        "ct_hash": "2c5954de1fd6666382732965e0a09ca172d3892e9ef6269f303825646bb039b7",
+        "amount": "0",
+        "auditor": ""
+      },
+      "expected": {
+        "context_hash": "5e27c708d0427ac15113ecb16ba17bb0578fa920a3448c091bffff004f8c7441"
+      }
+    },
+    {
+      "id": "context_hash/transfer_account_auditor",
+      "kind": "context_hash",
+      "input": {
+        "contract": "00000012000000018f15e82379feddbefc93ef181207be38f3c17578c0150809f4c0c8a0e174fc30",
+        "network_id": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+        "op": 1,
+        "from": "0000001200000000000000003ba4242e735d651cf7b5ec0461a42c4598f37bc39eb01e3db707020a4918dcf0",
+        "to": "000000120000000000000000429b1f37b7c4c27f54d30eec475d056c156abbdeb2e5ad6526da19d428c6ed95",
+        "operator": "",
+        "from_version": 1,
+        "issuer_epoch": 1,
+        "auditor_epoch": 1,
+        "range_mode": 0,
+        "valid_until": 5627461,
+        "ct_hash": "2c5954de1fd6666382732965e0a09ca172d3892e9ef6269f303825646bb039b7",
+        "amount": "0",
+        "auditor": "000000120000000000000000f40cfc19775211e2bfc0284dd198e9684b6ce10eea3099bd20868008cb4d67e1"
+      },
+      "expected": {
+        "context_hash": "bee32612f331623b301a455a9bc3e8f6b3c6e8366aa20112807ccf83203778b7"
+      }
+    },
+    {
+      "id": "context_hash/transfer_contract_auditor",
+      "kind": "context_hash",
+      "input": {
+        "contract": "00000012000000018f15e82379feddbefc93ef181207be38f3c17578c0150809f4c0c8a0e174fc30",
+        "network_id": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+        "op": 1,
+        "from": "0000001200000000000000003ba4242e735d651cf7b5ec0461a42c4598f37bc39eb01e3db707020a4918dcf0",
+        "to": "000000120000000000000000429b1f37b7c4c27f54d30eec475d056c156abbdeb2e5ad6526da19d428c6ed95",
+        "operator": "",
+        "from_version": 1,
+        "issuer_epoch": 1,
+        "auditor_epoch": 1,
+        "range_mode": 0,
+        "valid_until": 5627461,
+        "ct_hash": "2c5954de1fd6666382732965e0a09ca172d3892e9ef6269f303825646bb039b7",
+        "amount": "0",
+        "auditor": "000000120000000113c15d25d339de274795a173c3d42cb3b39d5144c42620a102fa4d0d8fc69153"
+      },
+      "expected": {
+        "context_hash": "1dd20e0b67a43c5c90572829adabe37212024e0f5e0af43da20dae9c5427717a"
+      }
+    },
+    {
+      "id": "context_hash/auditor_register",
+      "kind": "context_hash",
+      "input": {
+        "contract": "00000012000000018f15e82379feddbefc93ef181207be38f3c17578c0150809f4c0c8a0e174fc30",
+        "network_id": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+        "op": 7,
+        "from": "000000120000000000000000f40cfc19775211e2bfc0284dd198e9684b6ce10eea3099bd20868008cb4d67e1",
+        "to": "",
+        "operator": "",
+        "from_version": 0,
+        "issuer_epoch": 0,
+        "auditor_epoch": 0,
+        "range_mode": 0,
+        "valid_until": 0,
+        "ct_hash": "2d821118d230246613ad36a68813ac07a251d27553da0e4343833de2b5ea0806",
+        "amount": "0",
+        "auditor": ""
+      },
+      "expected": {
+        "context_hash": "68df170f8985081a3bcbe22e0e0c7e0607f3708382654a146cea17ecda77c88a"
+      }
+    },
+    {
+      "id": "context_hash/auditor_without_epoch",
+      "kind": "context_hash",
+      "input": {
+        "contract": "00000012000000018f15e82379feddbefc93ef181207be38f3c17578c0150809f4c0c8a0e174fc30",
+        "network_id": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+        "op": 1,
+        "from": "0000001200000000000000003ba4242e735d651cf7b5ec0461a42c4598f37bc39eb01e3db707020a4918dcf0",
+        "to": "000000120000000000000000429b1f37b7c4c27f54d30eec475d056c156abbdeb2e5ad6526da19d428c6ed95",
+        "operator": "",
+        "from_version": 1,
+        "issuer_epoch": 1,
+        "auditor_epoch": 0,
+        "range_mode": 0,
+        "valid_until": 5627461,
+        "ct_hash": "2c5954de1fd6666382732965e0a09ca172d3892e9ef6269f303825646bb039b7",
+        "amount": "0",
+        "auditor": "000000120000000000000000f40cfc19775211e2bfc0284dd198e9684b6ce10eea3099bd20868008cb4d67e1"
+      },
+      "expected": {
+        "error": "FeatureUnsupported"
+      },
+      "negative": true,
+      "mutation_of": "context_hash/transfer_account_auditor"
+    },
+    {
+      "id": "context_hash/epoch_without_auditor",
+      "kind": "context_hash",
+      "input": {
+        "contract": "00000012000000018f15e82379feddbefc93ef181207be38f3c17578c0150809f4c0c8a0e174fc30",
+        "network_id": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+        "op": 1,
+        "from": "0000001200000000000000003ba4242e735d651cf7b5ec0461a42c4598f37bc39eb01e3db707020a4918dcf0",
+        "to": "000000120000000000000000429b1f37b7c4c27f54d30eec475d056c156abbdeb2e5ad6526da19d428c6ed95",
+        "operator": "",
+        "from_version": 1,
+        "issuer_epoch": 1,
+        "auditor_epoch": 1,
+        "range_mode": 0,
+        "valid_until": 5627461,
+        "ct_hash": "2c5954de1fd6666382732965e0a09ca172d3892e9ef6269f303825646bb039b7",
+        "amount": "0",
+        "auditor": ""
+      },
+      "expected": {
+        "error": "FeatureUnsupported"
+      },
+      "negative": true,
+      "mutation_of": "context_hash/transfer_account_auditor"
+    }
+  ]
+}

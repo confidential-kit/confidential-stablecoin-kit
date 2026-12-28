@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "sik-ce-web"
+description = "DEMO-ONLY. Lets an auditor open a payment that names it, on its own machine or in the browser (confidential-engine, SPEC section 14). Unaudited. Do not hold value."
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+keywords = ["DEMO-ONLY", "unaudited"]
+
+[package.metadata.sik]
+status = "DEMO-ONLY"
+gates = ["G-CRYPTO", "G-ZK", "G-LEGAL"]
+note = "No hand-written cryptography: calls sik-ce-client. Runs locally; nothing is sent anywhere. Amounts are encrypted from the public; visible to the issuer; not zero-knowledge."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+sik-ce-crypto = { workspace = true }
+sik-ce-client = { workspace = true }
+
+# The browser build has no randomness source, on purpose: opening a payment needs none. `custom` is
+# on and no source is registered, so the module does not link if an export can reach a request for
+# randomness. (Registering a source that fails would add a fourth export, `__getrandom_custom`.)
+# Native builds keep the operating system source.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.2.17", features = ["custom"] }
+
+# Engine lint levels (the kit root [workspace.lints] has no clippy table; ../confidential-engine had
+# these at its workspace level), stated here so they are unchanged.
+[lints.rust]
+# `deny`, not `forbid`: only src/exports.rs allows it, for the raw browser exports.
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+todo = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "allow"

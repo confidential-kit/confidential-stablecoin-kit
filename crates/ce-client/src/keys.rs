@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Holder and issuer encryption keys, and the key proof of knowledge (CRYPTO-SPEC.md 6.3, 9).
+//! Holder, issuer and auditor encryption keys, and the key proofs of knowledge (CRYPTO-SPEC.md
+//! 6.3, 9).
 //!
 //! * Holder: secret `s`, public `P = s^{-1} * H` (twisted ElGamal). Decrypts with `C - s*D`.
 //! * Issuer: secret `x`, public `P_I = x * G` (plain exponent ElGamal). Decrypts with
 //!   `E2 - x*E1`.
+//! * Auditor: as the issuer, `P_A = x * G` (SPEC.md section 14).
 //!
 //! Demo keys are random and generated at runtime (G-SECRETS). Holder key derivation from a
 //! wallet signature (CE-012) is not in this build. Secrets are never written to disk by this
@@ -14,8 +16,11 @@ use ark_ec::AffineRepr;
 use ark_ff::Field;
 use sik_ce_crypto::domain::DomainTag;
 use sik_ce_crypto::encoding::{G1Point, Scalar, G1_LEN};
-use sik_ce_crypto::params::GEN_H;
-use sik_ce_crypto::sigma::{key_pok_challenge, KeyPokStatement, KEY_POK_LEN};
+use sik_ce_crypto::params::{GEN_G, GEN_H};
+use sik_ce_crypto::sigma::{
+    auditor_key_pok_challenge, key_pok_challenge, AuditorKeyPokStatement, KeyPokStatement,
+    KEY_POK_LEN,
+};
 use sik_ce_crypto::CryptoError;
 use zeroize::Zeroize;
 
@@ -79,20 +84,38 @@ impl HolderKey {
             context_hash,
             key: &key,
         };
-        let h = g1_from(&GEN_H)?;
-        let u = self.u();
-        let mut stmt = Vec::with_capacity(96);
-        stmt.extend_from_slice(context_hash);
-        stmt.extend_from_slice(&key.to_be_bytes());
-        let k = hedged_nonce(DomainTag::KeyPok, b"k", &fr_to(&u).to_be_bytes(), &stmt);
-        let a = g1p_to(&(h * k));
-        let e = fr_from(&key_pok_challenge(&NativeBackend, &st, &a)?);
-        let z = k + e * u;
-        let mut out = [0u8; KEY_POK_LEN];
-        out[..G1_LEN].copy_from_slice(&a.to_be_bytes());
-        out[G1_LEN..].copy_from_slice(&fr_to(&z).to_be_bytes());
-        Ok(out)
+        schnorr(
+            DomainTag::KeyPok,
+            &GEN_H,
+            &self.u(),
+            context_hash,
+            &key,
+            |a| key_pok_challenge(&NativeBackend, &st, a),
+        )
     }
+}
+
+/// `A || z` with `A = k*base`, `z = k + e*witness`, a hedged nonce `k` (rule N1) and the
+/// challenge `e` of the caller's statement.
+fn schnorr(
+    tag: DomainTag,
+    base: &G1Point,
+    witness: &Fr,
+    context_hash: &[u8; 32],
+    key: &G1Point,
+    challenge: impl Fn(&G1Point) -> Result<Scalar, CryptoError>,
+) -> Result<[u8; KEY_POK_LEN], CryptoError> {
+    let mut stmt = Vec::with_capacity(96);
+    stmt.extend_from_slice(context_hash);
+    stmt.extend_from_slice(&key.to_be_bytes());
+    let k = hedged_nonce(tag, b"k", &fr_to(witness).to_be_bytes(), &stmt);
+    let a = g1p_to(&(g1_from(base)? * k));
+    let e = fr_from(&challenge(&a)?);
+    let z = k + e * witness;
+    let mut out = [0u8; KEY_POK_LEN];
+    out[..G1_LEN].copy_from_slice(&a.to_be_bytes());
+    out[G1_LEN..].copy_from_slice(&fr_to(&z).to_be_bytes());
+    Ok(out)
 }
 
 /// Issuer encryption key pair (plain ElGamal).
@@ -138,6 +161,70 @@ impl IssuerKey {
     /// `x * E1`.
     pub fn mul_e1(&self, e1: &G1Point) -> Result<ark_bn254::G1Projective, CryptoError> {
         Ok(g1_from(e1)? * self.x)
+    }
+}
+
+/// Auditor encryption key pair (plain ElGamal, as the issuer's; SPEC.md 14). Not `Clone`.
+///
+/// The secret stays with the auditor: nothing here stores one or sends it anywhere; the
+/// local tools take it as input.
+pub struct AuditorKey {
+    x: Fr,
+}
+
+impl core::fmt::Debug for AuditorKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("AuditorKey(<secret>)")
+    }
+}
+
+/// Best effort, as for [`HolderKey`].
+impl Drop for AuditorKey {
+    fn drop(&mut self) {
+        self.x.zeroize();
+    }
+}
+
+impl AuditorKey {
+    /// Fresh random key.
+    pub fn generate() -> Self {
+        Self { x: random_fr() }
+    }
+    /// From a canonical secret scalar (non-zero).
+    pub fn from_secret(x: &Scalar) -> Result<Self, CryptoError> {
+        let x = fr_from(x);
+        if x == Fr::from(0u64) {
+            return Err(CryptoError::ZeroScalar);
+        }
+        Ok(Self { x })
+    }
+    /// The secret scalar.
+    pub fn secret(&self) -> Scalar {
+        fr_to(&self.x)
+    }
+    /// Public key `P_A = x G`.
+    pub fn public(&self) -> G1Point {
+        g1p_to(&(G1Affine::generator() * self.x))
+    }
+    /// `x * E1`.
+    pub fn mul_e1(&self, e1: &G1Point) -> Result<ark_bn254::G1Projective, CryptoError> {
+        Ok(g1_from(e1)? * self.x)
+    }
+    /// Schnorr proof of knowledge of `x` with `P_A = x*G`, bound to `context_hash`.
+    pub fn prove_pok(&self, context_hash: &[u8; 32]) -> Result<[u8; KEY_POK_LEN], CryptoError> {
+        let key = self.public();
+        let st = AuditorKeyPokStatement {
+            context_hash,
+            key: &key,
+        };
+        schnorr(
+            DomainTag::AuditorKeyPok,
+            &GEN_G,
+            &self.x,
+            context_hash,
+            &key,
+            |a| auditor_key_pok_challenge(&NativeBackend, &st, a),
+        )
     }
 }
 

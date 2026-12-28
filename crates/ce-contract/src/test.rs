@@ -15,16 +15,16 @@ use soroban_sdk::token::StellarAssetClient;
 use soroban_sdk::{Env, IntoVal, Symbol};
 use std::vec::Vec as StdVec;
 
-struct World {
-    env: Env,
-    id: Address,
-    token: Address,
-    admin: Address,
-    issuer: Address,
-    issuer_key: IssuerKey,
+pub(super) struct World {
+    pub(super) env: Env,
+    pub(super) id: Address,
+    pub(super) token: Address,
+    pub(super) admin: Address,
+    pub(super) issuer: Address,
+    pub(super) issuer_key: IssuerKey,
 }
 
-fn params(
+pub(super) fn params(
     env: &Env,
     admin: &Address,
     issuer: &Address,
@@ -47,7 +47,7 @@ fn params(
     }
 }
 
-fn world() -> World {
+pub(super) fn world() -> World {
     let env = Env::default();
     env.mock_all_auths();
     env.cost_estimate().budget().reset_unlimited();
@@ -70,24 +70,24 @@ fn world() -> World {
     }
 }
 
-fn client(w: &World) -> ConfidentialWrapperClient<'_> {
+pub(super) fn client(w: &World) -> ConfidentialWrapperClient<'_> {
     ConfidentialWrapperClient::new(&w.env, &w.id)
 }
 
-fn xdr(env: &Env, a: &Address) -> StdVec<u8> {
+pub(super) fn xdr(env: &Env, a: &Address) -> StdVec<u8> {
     let b = a.clone().to_xdr(env);
     let mut v = std::vec![0u8; b.len() as usize];
     b.copy_into_slice(&mut v);
     v
 }
 
-fn sha(b: &[u8]) -> [u8; 32] {
+pub(super) fn sha(b: &[u8]) -> [u8; 32] {
     NativeBackend.sha256(&[b]).unwrap()
 }
 
 /// Off-chain recomputation of the context hash, as the issuer tool does.
 #[allow(clippy::too_many_arguments)]
-fn ctx_off(
+pub(super) fn ctx_off(
     w: &World,
     op: AttestOp,
     from: &Address,
@@ -117,12 +117,13 @@ fn ctx_off(
             valid_until,
             ct_hash: &sha(ct),
             amount,
+            auditor: &[],
         },
     )
     .unwrap()
 }
 
-fn register(w: &World, who: &Address) -> HolderKey {
+pub(super) fn register(w: &World, who: &Address) -> HolderKey {
     let k = HolderKey::generate();
     let key = k.public().to_be_bytes();
     let ctx = ctx_off(w, AttestOp::Register, who, None, 0, 0, &key, 0);
@@ -154,18 +155,18 @@ fn register(w: &World, who: &Address) -> HolderKey {
     k
 }
 
-fn fund(w: &World, who: &Address, amount: i128) {
+pub(super) fn fund(w: &World, who: &Address, amount: i128) {
     StellarAssetClient::new(&w.env, &w.token).mint(who, &amount);
 }
 
-struct Built {
-    data: Bytes,
-    ct: StdVec<u8>,
-    ctx: [u8; 32],
+pub(super) struct Built {
+    pub(super) data: Bytes,
+    pub(super) ct: StdVec<u8>,
+    pub(super) ctx: [u8; 32],
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_transfer(
+pub(super) fn build_transfer(
     w: &World,
     from: &Address,
     to: &Address,
@@ -204,6 +205,7 @@ fn build_transfer(
         auditor_epoch: 0,
         valid_until_ledger: valid_until,
         new_sender_hint: Bytes::new(&w.env),
+        auditor: None,
     };
     Built {
         data: payload.to_xdr(&w.env),
@@ -212,7 +214,7 @@ fn build_transfer(
     }
 }
 
-fn avail(w: &World, who: &Address) -> (G1Point, G1Point) {
+pub(super) fn avail(w: &World, who: &Address) -> (G1Point, G1Point) {
     let st = client(w).account_state(who);
     let mut a = [0u8; 128];
     st.available.copy_into_slice(&mut a);
@@ -222,7 +224,7 @@ fn avail(w: &World, who: &Address) -> (G1Point, G1Point) {
     )
 }
 
-fn unwrap_data(w: &World, from_version: u32, valid_until: u32) -> Bytes {
+pub(super) fn unwrap_data(w: &World, from_version: u32, valid_until: u32) -> Bytes {
     UnwrapPayload {
         from_version,
         valid_until_ledger: valid_until,
@@ -232,7 +234,7 @@ fn unwrap_data(w: &World, from_version: u32, valid_until: u32) -> Bytes {
     .to_xdr(&w.env)
 }
 
-fn err_of<T, E: core::fmt::Debug>(r: Result<T, E>) -> std::string::String {
+pub(super) fn err_of<T, E: core::fmt::Debug>(r: Result<T, E>) -> std::string::String {
     match r {
         Ok(_) => "ok".into(),
         Err(e) => {
@@ -251,7 +253,7 @@ fn err_of<T, E: core::fmt::Debug>(r: Result<T, E>) -> std::string::String {
     }
 }
 
-fn error_name(code: u32) -> Option<&'static str> {
+pub(super) fn error_name(code: u32) -> Option<&'static str> {
     use crate::errors::Error as E;
     let all: [(E, &str); 29] = [
         (E::NotInitialized, "NotInitialized"),
@@ -602,7 +604,7 @@ fn host_and_native_backends_agree() {
 fn interface_version_is_stable() {
     let env = Env::default();
     assert_eq!(ConfidentialWrapper::version(env), INTERFACE_VERSION);
-    assert_eq!(INTERFACE_VERSION, 1);
+    assert_eq!(INTERFACE_VERSION, 2);
 }
 
 #[test]

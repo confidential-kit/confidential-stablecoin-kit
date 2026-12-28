@@ -70,6 +70,40 @@ pub struct ConfidentialTransfer {
     pub auditor_epoch: u32,
     /// Rolling hash over envelopes so archives can prove completeness.
     pub log_head: BytesN<32>,
+    /// Auditor named by the payer, if any (SPEC.md 14.3).
+    pub auditor: Option<Address>,
+}
+
+/// An auditor registered an encryption key for its own account (SPEC.md 14.2).
+#[contractevent]
+pub struct AuditorRegistered {
+    /// Auditor.
+    #[topic]
+    pub auditor: Address,
+    /// Registered key.
+    pub key: BytesN<64>,
+}
+
+/// An account allowed an auditor to be named in its payments.
+#[contractevent]
+pub struct AuditorGranted {
+    /// Granting account.
+    #[topic]
+    pub account: Address,
+    /// Auditor.
+    #[topic]
+    pub auditor: Address,
+}
+
+/// An account withdrew a grant. Payments that already named the auditor stay readable to it.
+#[contractevent]
+pub struct AuditorRevoked {
+    /// Revoking account.
+    #[topic]
+    pub account: Address,
+    /// Auditor.
+    #[topic]
+    pub auditor: Address,
 }
 
 /// An operator grant was set.

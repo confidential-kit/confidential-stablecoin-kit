@@ -14,6 +14,7 @@ members = [
     "crates/ce-testvectors",
     "crates/ce-client",
     "crates/ce-bench",
+    "crates/ce-web",
     "crates/zkd-core",
     "crates/zkd-driver",
     "crates/zkd-verifiers",

@@ -13,7 +13,7 @@ A single Soroban contract, one deployment per wrapped public SEP-41 token and pe
 * wraps and unwraps a public SEP-41 token (amounts public);
 * holds per-account encrypted balances split into `available` and `pending`;
 * moves value between registered accounts with encrypted amounts, requiring the sender's authorisation and the issuer's co-signature over a context hash;
-* keeps a registry of holder encryption keys, an issuer encryption key (epoched) and an optional auditor key (epoched, forward-only);
+* keeps a registry of holder encryption keys, an issuer encryption key (epoched) and an optional contract-wide auditor key (epoched, forward-only; not built, see section 14 for the payer-chosen auditor);
 * exposes an operator model (stage 1) and compliance hooks (freeze, optional clawback);
 * is designed so that a range-proof mode (stage 2) replaces the issuer co-signature without changing state, events or ciphertexts.
 
@@ -21,12 +21,14 @@ Out of scope: section 12.
 
 ## 2. Interface
 
+> Interface version 2 adds five functions, two storage keys, context operation 7, three events and three error codes. They are listed in section 14, which takes precedence over sections 2 to 9 where they differ.
+
 Rust signatures are in `crates/sik-ce-contract/src/lib.rs`; this table is authoritative for behaviour. `Auth` lists the `require_auth` principals. `I` means `issuer.require_auth_for_args(vec![context_hash])` (section 7). "Paused" means blocked while paused.
 
 | Function | Auth | Paused | Summary |
 |---|---|---|---|
 | `__constructor(params: InitParams)` | none | n/a | One-shot configuration (5.1) |
-| `version() -> u32` | none | no | Interface version (`1`) |
+| `version() -> u32` | none | no | Interface version (`2`) |
 | `name() / symbol() / decimals()` | none | no | SEP-41 metadata, copied at construction |
 | `underlying() -> Address` | none | no | |
 | `total_wrapped() -> i128` | none | no | Public pool backing counter |
@@ -73,7 +75,7 @@ All integers inside hashed or proven data are big-endian. All byte strings have 
 | `ElGamalCt` | `E1 \|\| E2` = 128 bytes | |
 | `AEADHint` | 36 bytes | 12-byte nonce, 8-byte balance ciphertext, 16-byte tag. PROVISIONAL (CE-006). Unverified by the contract |
 
-Constants: `G = (1,2)`. `H` = PROVISIONAL, see CRYPTO-SPEC.md 4.2 (CE-005). Domain tags: `sik-ce-crypto::domain` (12 tags).
+Constants: `G = (1,2)`. `H` = PROVISIONAL, see CRYPTO-SPEC.md 4.2 (CE-005). Domain tags: `sik-ce-crypto::domain` (13 tags).
 
 ### 3.2 `TransferCiphertexts` wire form
 
@@ -84,7 +86,7 @@ commitments[0..4]       4 x 64 =  256 B   C_i
 sender_handles[0..4]    4 x 64 =  256 B   Ds_i
 receiver_handles[0..4]  4 x 64 =  256 B   Dr_i
 issuer[0..4]            4 x (E1_I,i || E2_I,i) = 512 B
-auditor[0..4]           4 x (E1_A,i || E2_A,i) = 512 B   present iff an auditor key is active
+auditor[0..4]           4 x (E1_A,i || E2_A,i) = 512 B   present iff the payment names an auditor (14.3)
 total: 1,280 B without auditor, 1,792 B with auditor
 ```
 
@@ -110,7 +112,8 @@ AccountState { key: BytesN<64>, available: Bytes /*128*/, pending: Bytes /*512*/
 TransferPayload { ciphertexts: Bytes /*1280|1792*/, proof: Bytes /*1664|2304*/,
                   range_proof: Bytes /*empty in mode 0*/, from_version: u32,
                   issuer_epoch: u32, auditor_epoch: u32 /*0 = none*/,
-                  valid_until_ledger: u32, new_sender_hint: Bytes /*36*/ }
+                  valid_until_ledger: u32, new_sender_hint: Bytes /*36*/,
+                  auditor: Option<Address> /*version 2, section 14.3*/ }
 
 UnwrapPayload { from_version: u32, valid_until_ledger: u32,
                 new_hint: Bytes /*36*/, range_proof: Bytes /*empty in mode 0*/ }
@@ -199,7 +202,7 @@ Two MSMs of at most six points (modelled 7.2M CPU). No proof, no issuer authoris
 ### 5.7 `confidential_transfer(from, to, data)`
 
 PRE (`from != to` else `SelfTransfer`; both registered; neither frozen); `from.require_auth()`.
-Decode `TransferPayload` and check, in order, each with its error: length of `ciphertexts` is 1,280 or 1,792 and equals the length implied by the active auditor channel (`BadEncoding`); `valid_until_ledger >= now` (`DeadlineExpired`); `from_version == sender.version` (`StaleVersion`); `issuer_epoch == IssuerKey.epoch` (`IssuerEpochMismatch`); `auditor_epoch == active auditor epoch or 0 if none` (`AuditorEpochMismatch`); mode 0 implies empty `range_proof` (`RangeModeViolation`); receiver `pending_credits < max_pending_credits` (`PendingFull`).
+Decode `TransferPayload` and check, in order, each with its error: length of `ciphertexts` is 1,280 or 1,792 and equals the length implied by the active auditor channel (`BadEncoding`); `valid_until_ledger >= now` (`DeadlineExpired`); `from_version == sender.version` (`StaleVersion`); `issuer_epoch == IssuerKey.epoch` (`IssuerEpochMismatch`); `auditor_epoch == active auditor epoch or 0 if none` (`AuditorEpochMismatch`; in interface version 2 the payment's own auditor decides and a mismatch is `BadEncoding`, section 14.3); mode 0 implies empty `range_proof` (`RangeModeViolation`); receiver `pending_credits < max_pending_credits` (`PendingFull`).
 Then: compute `context_hash` (section 7); `I` over it (`AttestationMissing` on absence is a host auth failure); parse the bundle (`NonCanonicalPoint`, `PointNotOnCurve`); verify the sigma proof against the statement of CRYPTO-SPEC.md 6.1 (`ProofInvalid`); mode >= 1: verify `range_proof` through `RangeVerifier` (`ProofInvalid`).
 Effects:
 
@@ -368,7 +371,7 @@ OZ's token (stellar-contracts v0.8.0, released 2026-10-20, MIT, audited by OZ wi
 | Validity (range, affordability) | In circuits | **Issuer co-signature in stage 1**; BP-style range proofs in stage 2 (gated) |
 | Zero knowledge today | **Not on-chain**: verifier is non-ZK flavour; audit finding CR-03 shows spending-key recovery after about 700 proofs; mitigation closes one channel only [P] | Sigma proofs designed to be simulatable, **unreviewed**; no ZK claim (G-ZK) |
 | Hidden from issuer | n/a (issuer is a token admin) | **No** in stage 1 |
-| Auditor model | `auditor_id` per account in a registry; two auditors per transfer (sender's, recipient's); versioned optional | One issuer channel and one optional global auditor channel with epochs; threshold custody as a library |
+| Auditor model | `auditor_id` per account in a registry; two auditors per transfer (sender's, recipient's); versioned optional | One issuer channel and one optional auditor channel (interface version 2: an auditor the payer names per payment, section 14; the global key with epochs is not built); threshold custody as a library |
 | Delegation | Capped, time-limited spender with allowance escrow (`set_spender`, `confidential_transfer_from`) | Operator grant (stage 1 only); stage 2 design open (CE-009) |
 | Compliance | Hooks: freeze, SAC `authorized()` passthrough, external policy, clawback proved by the auditor | Issuer co-signature on every state change except merge/wrap; freeze; optional clawback |
 | Decryption | ECDH-derived masks, Poseidon2 sponge | Baby-step giant-step on exponent ElGamal |
@@ -385,7 +388,7 @@ Wallet interoperability: the commitment scheme differs from OZ's (BN254 G1 vs Gr
 
 ## 11. Versioning
 
-`version()` returns the interface version (currently 1). Any change to function signatures, error codes, event shapes, wire forms or domain tags increments it. Contracts are not upgradeable in v0. Proof-system or key changes happen by deploying a new contract and migrating through `unwrap`/`wrap`.
+`version()` returns the interface version (currently 2; section 14). Any change to function signatures, error codes, event shapes, wire forms or domain tags increments it. Contracts are not upgradeable in v0. Proof-system or key changes happen by deploying a new contract and migrating through `unwrap`/`wrap`.
 
 ## 12. Out of scope
 
@@ -412,3 +415,46 @@ This section freezes the choices the stage-1 MVP build made where sections 2 to 
 | Not built, revert `FeatureDisabled` | `rotate_key`, `request_unwrap`, `execute_unwrap`, `cancel_unwrap`, `confidential_transfer_from`, `set_operator`, `revoke_operator`, `schedule_auditor_key`, `schedule_issuer_key`, `clawback`, `set_range_mode(mode >= 1)` | CE-020, CE-024, CE-025, CE-026 |
 | Views without state in this build | `is_operator` returns `false`; `auditor_key` and `pending_auditor_key` return `None` | CE-024, CE-025 |
 | Events not emitted yet | `OperatorSet`, `AuditorKeyScheduled`, `RangeModeChanged` (their operations are not built); `Frozen`/`Paused` events not added | CE-024 to CE-026 |
+
+## 14. Interface version 2: payer-chosen auditor (approved 2026-12-27; built, not reviewed by an outside cryptographer)
+
+Ticket CSK-006. Where this section and an earlier one differ, this section applies to interface version 2. The contract-wide auditor key of 5.9 stays unbuilt (`FeatureDisabled`).
+
+### 14.1 State
+
+| Tier | Key | Value |
+|---|---|---|
+| Persistent | `Auditor(auditor)` | `AuditorInfo { key: BytesN<64>, registered_at_ledger: u32 }` |
+| Persistent | `AuditorGrant(account, auditor)` | `u32`, ledger of the grant |
+
+### 14.2 Functions
+
+* `register_auditor(auditor, key, pok)`: not paused; `auditor.require_auth()`; reverts `AuditorAlreadyRegistered` if an entry exists. `key = x_A*G`, not the identity. `pok` is a 96-byte Schnorr proof of knowledge of `x_A` in base `G`, domain tag `SIK-CE/v1/sigma/auditor-key-pok`, over the context hash with op `AUDITOR_REGISTER` (7), `from = auditor`, `to = ""`, versions, epochs and `valid_until` 0, `ct_hash = SHA-256(key)`, `amount = 0`. No issuer approval: registering gives no access. Emits `AuditorRegistered { auditor, key }`.
+* `grant_auditor(account, auditor)`: not paused; `account.require_auth()`; `account` registered and not frozen (`AccountNotRegistered`, `AccountFrozen`); `auditor` registered (`AuditorNotRegistered`). Granting twice succeeds and keeps the first ledger. Emits `AuditorGranted { account, auditor }`.
+* `revoke_auditor(account, auditor)`: allowed while paused or frozen; `account.require_auth()`; reverts `AuditorNotGranted` if there is no grant. Emits `AuditorRevoked { account, auditor }`.
+* `auditor_info(auditor) -> Option<AuditorInfo>`, `is_auditor_granted(account, auditor) -> bool`: views.
+
+### 14.3 Transfer
+
+`TransferPayload` gains `auditor: Option<Address>`. The `auditor` key is always present in the payload map, with a void value when no auditor is named; a payload without the key is refused (`BadEncoding`). The auditor, its epoch and the two lengths must agree, else `BadEncoding`:
+
+| `auditor` | `auditor_epoch` | `ciphertexts` | `proof` |
+|---|---|---|---|
+| `None` | 0 | 1,280 B | 1,664 B |
+| `Some(a)` | 1 | 1,792 B | 2,304 B |
+
+After the existing cheap checks and before any authorisation: `a` is registered (`AuditorNotRegistered`) and `AuditorGrant(from, a)` exists (`AuditorNotGranted`). The contract reads `P_A` from its own state; it is never taken from the payload. The proof is verified against CRYPTO-SPEC 6.1 with seven equations per limb: wire order as in 3.3, equation order `[C, Ds, Dr, E1I, E2I, E1A, E2A]`, responses `[z_v, z_r, z_rho, z_sig]`, one MSM of 62 points. `ConfidentialTransfer` gains `auditor: Option<Address>` as data; the event leaves the key out when no auditor is named.
+
+### 14.4 Context hash
+
+When `auditor` is present, one field is appended after `amount`: `field("auditor", XDR(ScVal::Address(auditor)))`. When absent, the hash is exactly that of section 7. The two cannot collide: `auditor_epoch` is part of both and differs. The log chain (8.2) is unchanged and does not commit to the auditor's address; the event and the issuer's signed hash do.
+
+### 14.5 Errors
+
+`AuditorNotRegistered` = 600, `AuditorAlreadyRegistered` = 601, `AuditorNotGranted` = 602.
+
+### 14.6 What the auditor learns
+
+The amount of each payment that names it. Not balances, and not payments that name another auditor or none. Which auditor a payment names is public. Revoking stops future payments only: an auditor can always open payments that already named it. The issuer still reads every amount.
+
+The auditor can open a payment only if every limb is below 2^16. The proof shows that all copies hold the same limbs, not that they are in range; in stage 1 only the issuer checks the range (CRYPTO-SPEC.md 8). If the issuer approves a payment without that check, the auditor may be unable to open it, and the tools return no amount, exactly as for a wrong key.

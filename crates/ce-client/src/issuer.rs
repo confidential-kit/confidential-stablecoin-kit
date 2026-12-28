@@ -39,7 +39,7 @@ pub struct IssuerDecision {
     pub reasons: Vec<String>,
 }
 
-/// Run the issuer's checks for a transfer.
+/// Run the issuer's checks for a transfer without an auditor.
 #[allow(clippy::too_many_arguments)]
 pub fn check_transfer(
     issuer: &IssuerKey,
@@ -51,6 +51,34 @@ pub fn check_transfer(
     sender_shadow_balance: u64,
     table: &Bsgs,
 ) -> Result<IssuerDecision, CryptoError> {
+    check_transfer_audited(
+        issuer,
+        context_hash,
+        sender_key,
+        receiver_key,
+        cts,
+        proof,
+        sender_shadow_balance,
+        table,
+        None,
+    )
+}
+
+/// As [`check_transfer`], for a transfer that may name an auditor. `auditor_key` is the key the
+/// contract holds for that auditor. A key without an auditor copy, or a copy without a key, is a
+/// refusal (`proof_ok = false`).
+#[allow(clippy::too_many_arguments)]
+pub fn check_transfer_audited(
+    issuer: &IssuerKey,
+    context_hash: &[u8; 32],
+    sender_key: &G1Point,
+    receiver_key: &G1Point,
+    cts: &TransferCiphertexts,
+    proof: &[u8],
+    sender_shadow_balance: u64,
+    table: &Bsgs,
+    auditor_key: Option<&G1Point>,
+) -> Result<IssuerDecision, CryptoError> {
     let ik = issuer.public();
     let st = TransferValidityStatement {
         context: TransferContext {
@@ -58,7 +86,7 @@ pub fn check_transfer(
             sender_key,
             receiver_key,
             issuer_key: &ik,
-            auditor_key: None,
+            auditor_key,
         },
         ciphertexts: cts,
     };

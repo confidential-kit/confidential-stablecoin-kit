@@ -5,7 +5,7 @@
 > * **Stage 1 hides amounts from the public, NOT from the issuer.** The issuer reads every amount and balance and co-signs every transfer.
 > * **Nothing here is zero-knowledge** (gate G-ZK). Validity (range, affordability) is asserted by the issuer, not proven. The accurate description is: *amounts are encrypted from the public; visible to the issuer; not zero-knowledge.*
 > * Testnet only. No mainnet writes by agents (G-VALUE, ADR-0003). No key custody, no hosted services (G-LEGAL).
-> * **Stage 1 MVP, testnet demo.** The contract, client and a recorded testnet run work (see Status). Not in this build: range proofs, auditor channel, operators, key rotation, clawback, delayed unwrap; those paths revert `FeatureDisabled` or are `todo!("CE-NNN")` with a ticket.
+> * **Stage 1 MVP, testnet demo.** The contract, client and a recorded testnet run work (see Status). Not in this build: range proofs, contract-wide auditor key, operators, key rotation, clawback, delayed unwrap; those paths revert `FeatureDisabled` or are `todo!("CE-NNN")` with a ticket.
 
 An issuer-attested confidential stablecoin wrapper for Stellar (stage 1), designed so that transparent-setup range proofs (stage 2, no trusted setup, no circuits) can later replace the issuer co-signature; plus a design for threshold auditor-key custody and scoped disclosure verification as a **library, never a hosted service**.
 
@@ -65,18 +65,18 @@ Toolchain: Rust 1.97.1 (`rust-toolchain.toml`), Stellar CLI 25.2.0, soroban-sdk 
 
 ## Status
 
-| Part | State (2026-11-08) |
+| Part | State (2026-11-08; auditor parts 2026-12-27) |
 |---|---|
 | Contract: register_key (PoK + issuer co-sign), wrap, merge, confidential_transfer, unwrap, views, pause, freeze, velocity cap, log head, events | Works. Unit and full-flow tests; deployed and exercised on testnet |
-| Sigma proof (transfer validity, no auditor) and key PoK: prover (client) and one-MSM verifier (host) | Works, DEMO-ONLY. Native-proved proofs verify on the Soroban host; byte-flip and wrong-context rejections tested |
+| Sigma proof (transfer validity, with or without a payer-chosen auditor) and key PoK: prover (client) and one-MSM verifier (host) | Works, DEMO-ONLY. Native-proved proofs verify on the Soroban host; byte-flip and wrong-context rejections tested |
 | Issuer reference checks and holder checks (`ce` CLI, library) | Works, local only. Not a service (G-LEGAL) |
 | Testnet run (registrations, wraps, merges, 2 confidential transfers, unwrap, 4 rejected transactions) | Recorded 2026-11-08; pool total reconciles with the issuer's books (900 DUSD) |
 | Web demo (explorer, issuer, holder, rejections, cost, how it works) | Builds from the recorded run; every figure carries a provenance chip; optional read-only live check |
-| Range proofs (stage 2), auditor channel, disclosure, threshold custody | Not built (CE-010, CE-025, CE-029 to CE-031, CE-036). `range_mode` is 0 only |
+| Range proofs (stage 2), contract-wide auditor key, disclosure, threshold custody | Not built (CE-010, CE-025, CE-029 to CE-031, CE-036). `range_mode` is 0 only |
 | Operators, key rotation, delayed unwrap, clawback, balance hint | Not built; entry points revert `FeatureDisabled` (CE-006, CE-020, CE-024, CE-026) |
 | Independent implementation, test vectors for crypto, fuzz and mutation, audit package | Not built (CE-027, CE-028, CE-034, CE-039). Unaudited (G-CRYPTO) |
 | Browser-side proving, wallet integration, docs site | Not built (CE-041, CE-042) |
-| Client secret hygiene | Partial: `HolderKey` and `IssuerKey` zeroize their own scalar on drop and print `<secret>`. Not constant time; copies and prover intermediates are not wiped (RISKS.md R22). Throwaway testnet keys only |
+| Client secret hygiene | Partial: `HolderKey`, `IssuerKey` and `AuditorKey` zeroize their own scalar on drop and print `<secret>`. Not constant time; copies and prover intermediates are not wiped (RISKS.md R22). Throwaway testnet keys only |
 | Dependency advisories | `cargo audit` flags RUSTSEC-2026-0387 (crypto-bigint 0.5.5, host/test side only) and unmaintained `paste`; npm advisories not checked, the registry timed out (RISKS.md R23) |
 | Known layout limit | Web demo has no horizontal page scroll at 375 px and wider. Below that (320 px) the Overview and Public explorer pages still scroll sideways by a few dozen pixels; not fixed, below the DESIGN.md floor |
 | Hosting, crates.io, mainnet | Not done, by design; see [DEPLOY.md](DEPLOY.md). Mainnet is closed (G-VALUE) |

@@ -13,11 +13,11 @@
 //! Ds_i     = r_i*P_sender             sender handle uses the same r_i
 //! Dr_i     = r_i*P_receiver           receiver handle uses the same r_i
 //! E1_I,i   = rho_i*G ; E2_I,i = v_i*G + rho_i*P_issuer     issuer channel, same v_i
-//! E1_A,i   = sigma_i*G ; E2_A,i = v_i*G + sigma_i*P_auditor (auditor channel: not in this
-//!                                                            build, CE-025; rejected)
+//! E1_A,i   = sigma_i*G ; E2_A,i = v_i*G + sigma_i*P_auditor   only when the payment names an
+//!                                                            auditor (SPEC.md section 14)
 //! ```
 //!
-//! Verification (one MSM of 45 points): with challenge `e` and batching weights
+//! Verification (one MSM of 45 points, 62 with an auditor): with challenge `e` and batching weights
 //! `w_j = omega^j`, check `sum_j w_j * (lhs_j(z) - A_j - e*Y_j) == 0` where `lhs_j(z)` is the
 //! response side of equation `j`.
 //!
@@ -30,7 +30,7 @@ use crate::encoding::{G1Point, Scalar, G1_LEN, SCALAR_LEN};
 use crate::limbs::AMOUNT_LIMBS;
 use crate::params::{GEN_G, GEN_H};
 use crate::transcript::{Sha256Transcript, Statement, Transcript};
-use crate::types::TransferCiphertexts;
+use crate::types::{ElGamalCt, TransferCiphertexts};
 use crate::CryptoError;
 
 /// Protocol version absorbed after the domain tag (rule T12).
@@ -46,6 +46,17 @@ pub const TRANSFER_PROOF_LEN: usize =
     TRANSFER_PROOF_A_LEN + AMOUNT_LIMBS * RESPONSES_PER_LIMB * SCALAR_LEN;
 /// Number of MSM points in transfer verification: 5 bases + 20 statement points + 20 `A_j`.
 pub const TRANSFER_MSM_POINTS: usize = 5 + 2 * AMOUNT_LIMBS * EQS_PER_LIMB;
+/// Equations per limb with an auditor channel (SPEC.md 14.3).
+pub const EQS_PER_LIMB_AUDITED: usize = 7;
+/// Responses per limb with an auditor channel (`z_v, z_r, z_rho, z_sig`).
+pub const RESPONSES_PER_LIMB_AUDITED: usize = 4;
+/// Bytes of the commitment part of a transfer proof with an auditor channel: 1,792 B.
+pub const TRANSFER_PROOF_A_LEN_AUDITED: usize = AMOUNT_LIMBS * EQS_PER_LIMB_AUDITED * G1_LEN;
+/// Wire length of a transfer proof with an auditor channel (SPEC.md 14.3): 2,304 B.
+pub const TRANSFER_PROOF_LEN_AUDITED: usize =
+    TRANSFER_PROOF_A_LEN_AUDITED + AMOUNT_LIMBS * RESPONSES_PER_LIMB_AUDITED * SCALAR_LEN;
+/// MSM points with an auditor channel: 6 bases + 28 statement points + 28 `A_j`.
+pub const TRANSFER_MSM_POINTS_AUDITED: usize = 6 + 2 * AMOUNT_LIMBS * EQS_PER_LIMB_AUDITED;
 /// Upper bound kept for callers that size buffers.
 pub const TRANSFER_PROOF_MAX_LEN: usize = 4096;
 /// Wire length of a key proof of knowledge: `A || z`.
@@ -63,7 +74,7 @@ pub struct TransferContext<'a> {
     pub receiver_key: &'a G1Point,
     /// Issuer encryption key `P_issuer` at the bound issuer epoch.
     pub issuer_key: &'a G1Point,
-    /// Auditor key at the bound auditor epoch, if any (unsupported in this build).
+    /// Key of the auditor this payment names, if any (SPEC.md section 14).
     pub auditor_key: Option<&'a G1Point>,
 }
 
@@ -137,23 +148,26 @@ impl Statement for TransferValidityStatement<'_> {
     }
 }
 
-/// Parsed stage-1 transfer proof (SPEC.md 3.3 wire order).
+/// Parsed transfer proof with `E` equations and `R` responses per limb (SPEC.md 3.3 wire order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TransferProof {
-    /// Per limb: `[A_C, A_Ds, A_Dr, A_E1I, A_E2I]`.
-    pub a: [[G1Point; EQS_PER_LIMB]; AMOUNT_LIMBS],
-    /// Per limb: `[z_v, z_r, z_rho]`.
-    pub z: [[Scalar; RESPONSES_PER_LIMB]; AMOUNT_LIMBS],
+pub struct ShapedProof<const E: usize, const R: usize> {
+    /// Per limb: `[A_C, A_Ds, A_Dr, A_E1I, A_E2I]`, then `A_E1A, A_E2A` with an auditor.
+    pub a: [[G1Point; E]; AMOUNT_LIMBS],
+    /// Per limb: `[z_v, z_r, z_rho]`, then `z_sig` with an auditor.
+    pub z: [[Scalar; R]; AMOUNT_LIMBS],
 }
 
-impl TransferProof {
+/// Proof of a transfer without an auditor.
+pub type TransferProof = ShapedProof<EQS_PER_LIMB, RESPONSES_PER_LIMB>;
+
+impl<const E: usize, const R: usize> ShapedProof<E, R> {
     /// Parse the canonical wire form; exact length, canonical scalars, well-formed points.
     pub fn from_wire(buf: &[u8]) -> Result<Self, CryptoError> {
-        if buf.len() != TRANSFER_PROOF_LEN {
+        if buf.len() != AMOUNT_LIMBS * (E * G1_LEN + R * SCALAR_LEN) {
             return Err(CryptoError::BadLength);
         }
-        let mut a = [[G1Point::IDENTITY; EQS_PER_LIMB]; AMOUNT_LIMBS];
-        let mut z = [[Scalar::ZERO; RESPONSES_PER_LIMB]; AMOUNT_LIMBS];
+        let mut a = [[G1Point::IDENTITY; E]; AMOUNT_LIMBS];
+        let mut z = [[Scalar::ZERO; R]; AMOUNT_LIMBS];
         let mut off = 0;
         for limb in a.iter_mut() {
             for p in limb.iter_mut() {
@@ -169,7 +183,9 @@ impl TransferProof {
         }
         Ok(Self { a, z })
     }
+}
 
+impl TransferProof {
     /// Canonical wire bytes.
     pub fn to_wire(&self) -> [u8; TRANSFER_PROOF_LEN] {
         let mut out = [0u8; TRANSFER_PROOF_LEN];
@@ -234,72 +250,88 @@ pub fn transfer_challenges<B: Backend>(
 }
 
 /// Verify a stage-1 transfer-validity proof. On-chain this runs over the Soroban host backend.
+///
+/// The statement decides the shape: with an auditor key and copy, seven equations and four
+/// responses per limb; with neither, five and three. A key without a copy, or the reverse, is
+/// `FeatureUnsupported`; a proof of another length is `BadLength`.
 pub fn verify_transfer_validity<B: Backend>(
     b: &B,
     st: &TransferValidityStatement<'_>,
     proof: &[u8],
 ) -> Result<(), CryptoError> {
-    let c = st.ciphertexts;
-    if st.context.auditor_key.is_some() || c.auditor.is_some() {
-        return Err(CryptoError::FeatureUnsupported);
+    match (st.context.auditor_key, &st.ciphertexts.auditor) {
+        (None, None) => verify_shape::<B, EQS_PER_LIMB, RESPONSES_PER_LIMB>(b, st, None, proof),
+        (Some(key), Some(copy)) => verify_shape::<
+            B,
+            EQS_PER_LIMB_AUDITED,
+            RESPONSES_PER_LIMB_AUDITED,
+        >(b, st, Some((key, copy)), proof),
+        _ => Err(CryptoError::FeatureUnsupported),
     }
-    let pr = TransferProof::from_wire(proof)?;
+}
 
-    let bases = [
+/// The verifier for both shapes. `auditor` is present exactly when `E` is
+/// [`EQS_PER_LIMB_AUDITED`] and `R` is [`RESPONSES_PER_LIMB_AUDITED`]. Its terms come after the
+/// others within each limb, so without it the points, weights and transcript are those of
+/// interface version 1.
+fn verify_shape<B: Backend, const E: usize, const R: usize>(
+    b: &B,
+    st: &TransferValidityStatement<'_>,
+    auditor: Option<(&G1Point, &[ElGamalCt; AMOUNT_LIMBS])>,
+    proof: &[u8],
+) -> Result<(), CryptoError> {
+    let c = st.ciphertexts;
+    let pr = ShapedProof::<E, R>::from_wire(proof)?;
+
+    // MSM layout: bases (the auditor key last), then `Y_j`, then `A_j`.
+    let n_base = if auditor.is_some() { 6 } else { 5 };
+    let n_eq = AMOUNT_LIMBS * E;
+    let n = n_base + 2 * n_eq;
+    let mut points = [G1Point::IDENTITY; TRANSFER_MSM_POINTS_AUDITED];
+    let mut scalars = [Scalar::ZERO; TRANSFER_MSM_POINTS_AUDITED];
+    points[..5].copy_from_slice(&[
         GEN_G,
         GEN_H,
         *st.context.sender_key,
         *st.context.receiver_key,
         *st.context.issuer_key,
-    ];
-    for p in &bases[2..] {
+    ]);
+    if let Some((key, _)) = auditor {
+        points[5] = *key;
+    }
+    for p in &points[2..n_base] {
         check_point(b, p)?;
     }
     for i in 0..AMOUNT_LIMBS {
-        for p in [
+        // The statement points `Y_j` of this limb, in equation order.
+        let ys = &mut points[n_base + E * i..n_base + E * (i + 1)];
+        ys[..5].copy_from_slice(&[
             c.commitments[i],
             c.sender_handles[i],
             c.receiver_handles[i],
             c.issuer[i].e1,
             c.issuer[i].e2,
-        ] {
-            check_point(b, &p)?;
+        ]);
+        if let Some((_, copy)) = auditor {
+            ys[5] = copy[i].e1;
+            ys[6] = copy[i].e2;
         }
-        for p in &pr.a[i] {
+        for p in ys.iter().chain(&pr.a[i]) {
             check_point(b, p)?;
         }
     }
 
-    let (e, omega) = transfer_challenges(
-        b,
-        st,
-        &proof[..TRANSFER_PROOF_A_LEN],
-        Some(&proof[TRANSFER_PROOF_A_LEN..]),
-    )?;
+    let (proof_a, proof_z) = proof.split_at(n_eq * G1_LEN);
+    let (e, omega) = transfer_challenges(b, st, proof_a, Some(proof_z))?;
     let omega = omega.ok_or(CryptoError::TranscriptIncomplete)?;
 
-    let mut points = [G1Point::IDENTITY; TRANSFER_MSM_POINTS];
-    let mut scalars = [Scalar::ZERO; TRANSFER_MSM_POINTS];
-    points[..5].copy_from_slice(&bases);
-    let (mut sg, mut sh, mut sps, mut spr, mut spi) = (
-        Scalar::ZERO,
-        Scalar::ZERO,
-        Scalar::ZERO,
-        Scalar::ZERO,
-        Scalar::ZERO,
-    );
-    let n_eq = AMOUNT_LIMBS * EQS_PER_LIMB;
+    // Coefficients of `G, H, P_s, P_r, P_I, P_A`.
+    let [mut sg, mut sh, mut sps, mut spr, mut spi, mut spa] = [Scalar::ZERO; 6];
     let mut w = Scalar::ONE;
     for i in 0..AMOUNT_LIMBS {
-        let ys = [
-            c.commitments[i],
-            c.sender_handles[i],
-            c.receiver_handles[i],
-            c.issuer[i].e1,
-            c.issuer[i].e2,
-        ];
-        let [zv, zr, zrho] = pr.z[i];
-        let mut wk = [Scalar::ZERO; EQS_PER_LIMB];
+        let z = &pr.z[i];
+        let (zv, zr, zrho) = (z[0], z[1], z[2]);
+        let mut wk = [Scalar::ZERO; E];
         for slot in wk.iter_mut() {
             *slot = w;
             w = fmul(b, &w, &omega)?;
@@ -314,12 +346,18 @@ pub fn verify_transfer_validity<B: Backend>(
         sps = fadd(b, &sps, &fmul(b, &wk[1], &zr)?)?;
         spr = fadd(b, &spr, &fmul(b, &wk[2], &zr)?)?;
         spi = fadd(b, &spi, &fmul(b, &wk[4], &zrho)?)?;
-        for k in 0..EQS_PER_LIMB {
-            let j = EQS_PER_LIMB * i + k;
-            points[5 + j] = ys[k];
-            scalars[5 + j] = fneg(b, &fmul(b, &wk[k], &e)?)?;
-            points[5 + n_eq + j] = pr.a[i][k];
-            scalars[5 + n_eq + j] = fneg(b, &wk[k])?;
+        if auditor.is_some() {
+            // G: E1A (z_sig), E2A (z_v); P_A: E2A (z_sig)
+            let zsig = z[3];
+            sg = fadd(b, &sg, &fmul(b, &wk[5], &zsig)?)?;
+            sg = fadd(b, &sg, &fmul(b, &wk[6], &zv)?)?;
+            spa = fadd(b, &spa, &fmul(b, &wk[6], &zsig)?)?;
+        }
+        for (k, wj) in wk.iter().enumerate() {
+            let j = n_base + E * i + k;
+            scalars[j] = fneg(b, &fmul(b, wj, &e)?)?;
+            points[n_eq + j] = pr.a[i][k];
+            scalars[n_eq + j] = fneg(b, wj)?;
         }
     }
     scalars[0] = sg;
@@ -327,7 +365,10 @@ pub fn verify_transfer_validity<B: Backend>(
     scalars[2] = sps;
     scalars[3] = spr;
     scalars[4] = spi;
-    let r = b.msm(&points, &scalars)?;
+    if auditor.is_some() {
+        scalars[5] = spa;
+    }
+    let r = b.msm(&points[..n], &scalars[..n])?;
     if r.is_identity() {
         Ok(())
     } else {
@@ -361,6 +402,14 @@ pub fn key_pok_challenge<B: Backend>(
     st: &KeyPokStatement<'_>,
     a: &G1Point,
 ) -> Result<Scalar, CryptoError> {
+    pok_challenge(b, st, a)
+}
+
+fn pok_challenge<B: Backend, S: Statement>(
+    b: &B,
+    st: &S,
+    a: &G1Point,
+) -> Result<Scalar, CryptoError> {
     let mut t = Sha256Transcript::new(b);
     st.absorb(&mut t);
     t.append_point("pok_commitment", a);
@@ -373,21 +422,70 @@ pub fn verify_key_pok<B: Backend>(
     st: &KeyPokStatement<'_>,
     proof: &[u8],
 ) -> Result<(), CryptoError> {
+    verify_pok(b, st, &GEN_H, st.key, proof)
+}
+
+/// `z*base == A + e*key`, with `e` from the transcript of `st`.
+fn verify_pok<B: Backend, S: Statement>(
+    b: &B,
+    st: &S,
+    base: &G1Point,
+    key: &G1Point,
+    proof: &[u8],
+) -> Result<(), CryptoError> {
     if proof.len() != KEY_POK_LEN {
         return Err(CryptoError::BadLength);
     }
     let a = G1Point::from_slice_wellformed(&proof[..G1_LEN])?;
     let z = Scalar::from_slice_canonical(&proof[G1_LEN..])?;
-    check_point(b, st.key)?;
+    check_point(b, key)?;
     check_point(b, &a)?;
-    let e = key_pok_challenge(b, st, &a)?;
-    let points = [GEN_H, a, *st.key];
+    let e = pok_challenge(b, st, &a)?;
+    let points = [*base, a, *key];
     let scalars = [z, fneg(b, &Scalar::ONE)?, fneg(b, &e)?];
     if b.msm(&points, &scalars)?.is_identity() {
         Ok(())
     } else {
         Err(CryptoError::ProofInvalid)
     }
+}
+
+/// Public inputs of the auditor key proof of knowledge: knowledge of `x` with `key = x*G`
+/// (SPEC.md 14.2).
+#[derive(Clone, Copy, Debug)]
+pub struct AuditorKeyPokStatement<'a> {
+    /// Registration context hash (op AUDITOR_REGISTER; binds contract, network, account and key).
+    pub context_hash: &'a [u8; 32],
+    /// The auditor key being registered.
+    pub key: &'a G1Point,
+}
+
+impl Statement for AuditorKeyPokStatement<'_> {
+    const FIELDS: &'static [&'static str] = &["context_hash", "generator_g", "key"];
+    fn absorb(&self, t: &mut dyn Transcript) {
+        t.begin(DomainTag::AuditorKeyPok, SIGMA_VERSION);
+        t.append_bytes("context_hash", self.context_hash);
+        t.append_point("generator_g", &GEN_G);
+        t.append_point("key", self.key);
+    }
+}
+
+/// Challenge of an auditor key PoK for commitment `a`.
+pub fn auditor_key_pok_challenge<B: Backend>(
+    b: &B,
+    st: &AuditorKeyPokStatement<'_>,
+    a: &G1Point,
+) -> Result<Scalar, CryptoError> {
+    pok_challenge(b, st, a)
+}
+
+/// Verify a Schnorr proof of knowledge `A || z` with `z*G == A + e*key`.
+pub fn verify_auditor_key_pok<B: Backend>(
+    b: &B,
+    st: &AuditorKeyPokStatement<'_>,
+    proof: &[u8],
+) -> Result<(), CryptoError> {
+    verify_pok(b, st, &GEN_G, st.key, proof)
 }
 
 /// Client-side prover interface. Never runs on-chain; never runs remotely by default (witness
@@ -414,7 +512,6 @@ mod tests {
     use super::*;
     use crate::backend::UnwiredBackend;
     use crate::transcript::TranscriptRecorder;
-    use crate::types::ElGamalCt;
 
     fn zero_cts() -> TransferCiphertexts {
         let z = G1Point::IDENTITY;

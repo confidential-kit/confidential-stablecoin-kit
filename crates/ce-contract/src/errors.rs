@@ -80,4 +80,11 @@ pub enum Error {
     UnwrapRequestNotFound = 504,
     /// Oversight key activation is sooner than the minimum delay.
     ActivationTooSoon = 505,
+
+    /// Auditor has no registered key.
+    AuditorNotRegistered = 600,
+    /// Auditor already registered a key.
+    AuditorAlreadyRegistered = 601,
+    /// The account has no active grant for this auditor.
+    AuditorNotGranted = 602,
 }

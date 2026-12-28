@@ -22,7 +22,7 @@ Date: 2026-10-31. Fact tags: [P] primary source read by me on the date with URL 
 | R2 | The receiver, the issuer, and (optionally) an auditor can each decrypt the amount of a transfer, and **everyone can verify that all copies encrypt the same amount** | sigma proofs, checked on-chain | same |
 | R3 | A transfer cannot create value: amounts are non-negative and bounded, the sender can afford it | **issuer attestation** (the issuer decrypts and co-signs) | range proofs (transparent setup, no circuit, no ceremony) replace the co-signature |
 | R4 | Public pool backing bounds the damage of any bug in R3 | public counter `total_wrapped`, wrap/unwrap amounts public | same |
-| R5 | Auditor visibility is key-scoped, rotatable, forward-only, and custody can be threshold (never held by this repo's runtime) | yes ([DISCLOSURE.md](DISCLOSURE.md)) | same |
+| R5 | Auditor visibility is key-scoped, rotatable, forward-only, and custody can be threshold (never held by this repo's runtime) (contract-wide auditor key, not built; for the payer-chosen auditor of interface version 2 see SPEC.md 14) | yes ([DISCLOSURE.md](DISCLOSURE.md)) | same |
 | R6 | State, events and ciphertext layout do not change between stages | yes by design | yes |
 | R7 | Nothing hand-writes elliptic-curve arithmetic that holds value | skeleton has none; real code uses host functions on-chain and an audited-or-reviewed library off-chain (CE-004) | same |
 
@@ -173,7 +173,7 @@ Randomness `r_i, rho_i, sig_i` is independent per limb and per channel. Reusing 
 | Separate pending/available | Solana, XRPL (`CB_IN`/`CB_S`), OZ (receiving/spendable) [P] | Incoming credits must not invalidate a sender's in-flight proof |
 | Version counter bound into proofs | XLS-96 `ConfidentialBalanceVersion` [P section 7.1] | Stale/replayed proofs fail |
 | Public amount on wrap/unwrap | XLS-96 convert/convert-back, OZ deposit/withdraw [P] | Keeps public pool counters checkable (R4); amounts crossing the boundary are public by design |
-| Auditor channel optional, forward-only, rotatable | Solana (updatable auditor), Aptos AIP-143 (post-assignment only), OZ (versioned registry optional) [P] | Matches the oversight model institutions can accept; threshold custody in DISCLOSURE.md |
+| Auditor channel optional, forward-only, rotatable (contract-wide auditor key, not built; for the payer-chosen auditor of interface version 2 see SPEC.md 14) | Solana (updatable auditor), Aptos AIP-143 (post-assignment only), OZ (versioned registry optional) [P] | Matches the oversight model institutions can accept; threshold custody in DISCLOSURE.md |
 | No on-chain issuer/auditor *balance mirror* in v0 | XLS-96 stores them; XLS-99 needs epochs to rotate them [P] | Mirrors make key rotation a state migration. v0 relies on per-transfer ciphertexts plus an event hash chain; a mirror is a later option (CE-011) |
 
 ### 5.3 State layout (summary; normative table in SPEC.md section 4)
@@ -227,6 +227,7 @@ Informal properties targeted (to be reviewed, not asserted): completeness; speci
 * Key registration: Schnorr proof of knowledge of `s` for `P = s^{-1} H` (equivalently knowledge of `u = s^{-1}` for `P = uH`); domain `KeyPok`.
 * Key rotation: knowledge of old and new keys plus equality of the re-encrypted `available` and an empty pending; domain `KeyRotation` (CE-020).
 * Oversight key registration (`schedule_auditor_key`): Schnorr PoK of `x_A`, supplied by the key ceremony, verified on-chain at scheduling (prevents rogue-key choices correlated to holders').
+* Auditor key registration (`register_auditor`, SPEC.md 14.2): Schnorr PoK of `x_A` for `P_A = x_A G`, base `G`; domain `AuditorKeyPok`.
 * Wrap, merge, unwrap: no sigma proof (public amounts or homomorphic sums). Unwrap relies on the issuer attestation for sufficiency in stage 1.
 
 ## 7. Transcript, encoding and nonce rules
@@ -236,7 +237,7 @@ These are requirements for CE-013 onward. They exist because Solana's ZK ElGamal
 Transcript rules:
 
 * **T1 Bind every public input.** Each statement type declares the complete list of public inputs in `Statement::FIELDS`; the verifier absorbs all of them before squeezing. The list is generated from one source of truth and compared with SPEC.md tables in CI (CE-013, CE-040).
-* **T2 Domain separation.** First item is a `DomainTag` (`sik-ce-crypto::domain`, 12 tags, unique and prefix-free, tested) and a protocol version. Stage-1 and stage-2 statements use different tags.
+* **T2 Domain separation.** First item is a `DomainTag` (`sik-ce-crypto::domain`, 13 tags, unique and prefix-free, tested) and a protocol version. Stage-1 and stage-2 statements use different tags.
 * **T3 Context binding.** Absorb the context hash (section 8): contract id, network id, operation, parties, versions, epochs, deadline, and the hash of the ciphertext bundle.
 * **T4 Fixed, length-prefixed encodings.** Every absorbed item has a label and a 4-byte big-endian length. Only the canonical encodings of section 4.1.
 * **T5 Absorb proof elements before the challenge that depends on them** (all `A_j` before `e`; whole proof before `omega`).
@@ -246,7 +247,7 @@ Transcript rules:
 * **T9 Coverage test.** A recording transcript proves every declared field was absorbed exactly once (`TranscriptRecorder`, demonstrated in the skeleton test `coverage_detects_missing_field`).
 * **T10 Mutation test.** For every byte of a valid statement and proof, flipping it must make verification fail (CE-034).
 * **T11 No custom hash.** SHA-256 from the host on-chain; RustCrypto `sha2` off-chain (audit status [U]).
-* **T12 Statement/proof version byte** first, so a verifier cannot be confused between layouts.
+* **T12 Statement/proof version byte** first, so a verifier cannot be confused between layouts. Deliberate decision under rule C15: `SIGMA_VERSION` stays 1 for transfer proofs with and without an auditor. The two shapes already differ by length-prefixed statement items (`auditor_key_or_absent` and `auditor_ct_or_absent` are empty without an auditor) and by a fixed proof length (1,664 B or 2,304 B), and proofs without an auditor stay byte-compatible with interface version 1.
 * **T13 Known-discrete-log regression.** If a prover knows `dlog_G(H)` it can open any commitment to any value and, in stage 2, prove anything is in range (an unlimited mint). The vector suite must contain a test that builds such a forgery with a deliberately known `H` and shows the verifier-side checks (generator pinning) reject it. `nixprotocol/bulletproofs-bn254` ships exactly this regression test, which is why the requirement is visible there [P: confidential-module README, 2026-10-31].
 * **T14 One encoding per object.** Only the uncompressed 64-byte point form; no flag bits; reject anything else. A library that reads the format from flag bits can leave trailing bytes ignored, giving one ciphertext many valid byte strings, which breaks anything that deduplicates or keys state by proof bytes (same source, same page).
 
@@ -264,7 +265,7 @@ Replay and staleness:
 * **P2** The sender `version` is bound into the payload and the context hash and incremented on every sender state change; `merge` also bumps it.
 * **P3** `valid_until_ledger` bounds how long a built payload is acceptable.
 * **P4** The context hash contains the contract id and `env.ledger().network_id()` so a payload cannot be replayed on another deployment, network, or after redeployment.
-* **P5** Issuer and auditor key epochs are bound; a rotation invalidates in-flight payloads (they fail with `IssuerEpochMismatch` / `AuditorEpochMismatch`), as OZ documents for its auditor rotation [P].
+* **P5** Issuer and auditor key epochs are bound; a rotation invalidates in-flight payloads (they fail with `IssuerEpochMismatch` / `AuditorEpochMismatch`), as OZ documents for its auditor rotation [P]. In interface version 2 a payer-chosen auditor key does not rotate and its epoch is always 1 (SPEC.md 14).
 * **P6** An append-only `log_head` hash chain over event envelopes lets archives prove completeness (RPC event retention is short; OZ also makes a durable archive normative [N]).
 
 ## 8. Issuer attestation (stage 1)
@@ -278,7 +279,8 @@ context_hash = SHA-256( DomainTag::AttestationContext
                                          from_version, issuer_epoch, auditor_epoch,
                                          range_mode, valid_until_ledger,
                                          SHA-256(ciphertext_bundle),
-                                         public_amount (unwrap) or 0 ) )
+                                         public_amount (unwrap) or 0,
+                                         auditor (only when the payment names one) ) )
 ```
 
 by an auth entry for `I` on the invocation `(contract, <function>, [context_hash])`, enforced in-contract with `I.require_auth_for_args(vec![context_hash])`. The issuer service:
@@ -288,6 +290,8 @@ by an auth entry for `I` on the invocation `(contract, <function>, [context_hash
 3. Signs the Soroban authorisation entry for `context_hash`.
 
 Properties: the issuer signs only a hash, so it cannot be tricked into approving different ciphertexts than it saw (the hash covers them); replay is blocked by nonce and `version`; a wrong or missing attestation reverts with `AttestationMissing`.
+
+With a payer-chosen auditor (SPEC.md 14), `auditor_epoch` is 1 and the auditor's address is the last field, so the issuer's signature covers which auditor the payment names. An issuer must take `P_A` from the contract's record for that address, never from the payer: the testnet runner does, and `ce` checks whatever key it is given. The issuer does not approve auditors: they register themselves. Its range check in step 2 is also what lets the auditor open the payment: the proof does not show that limbs are below 2^16 (SPEC.md 14.6).
 
 Honest limits: the issuer is a full-information party. Its attestation is the *only* barrier against inflation inside the pool in stage 1. Caps in SPEC.md section 6 (total wrapped cap, unwrap velocity cap, unwrap delay) bound the damage of a compromised issuer key to the cap, not to the whole pool.
 
@@ -299,8 +303,8 @@ Honest limits: the issuer is a full-information party. Its attestation is the *o
 | Holder encryption key `s` | holder | decrypt own balance and incoming amounts | derived from a wallet signature (CE-012) or separate backup; **never** the auth key itself | `rotate_key` (requires empty pending) | reads that holder's history; cannot spend |
 | Issuer auth account | issuer | co-signature | HSM/MPC-backed multisig | change signer set of the account | **inflation up to the caps**; steals the pool up to the caps |
 | Issuer encryption key `x_I` | issuer | read all stage-1 amounts | HSM/MPC; threshold optional | new epoch; old key retained to read history; in-flight payloads rejected | **reveals every amount ever encrypted to it**; cannot revoke past ciphertexts |
-| Auditor key `x_A` (optional) | threshold quorum of custodians (DISCLOSURE.md) | read amounts while the epoch is active | custodians' own infra, never this repo's runtime | scheduled `schedule_auditor_key`, forward-only | reveals amounts for its epochs |
-| Admin | multisig + timelock | mode ratchet, pause, auditor schedule | | | can pause; can ratchet only toward stronger assurance; cannot change code (no upgrade function in v0) |
+| Auditor key `x_A` (optional, payer-chosen, SPEC.md 14) | the auditor | read the amounts of payments that name it | the auditor's own machine, never this repo's runtime | none: one key per address, for good; a new key needs a new address and new grants | reveals the amount of every payment that named it, past and future, until payers stop naming it |
+| Admin | multisig + timelock | mode ratchet, pause | | | can pause; can ratchet only toward stronger assurance; cannot change code (no upgrade function in v0) |
 
 Rotation semantics are forward-only (Aptos and OZ behave the same [P]): a new key reads from its epoch onward; old ciphertexts stay decryptable by the old key only. Historical disclosure after a rotation uses per-transfer disclosure proofs ([DISCLOSURE.md](DISCLOSURE.md)).
 

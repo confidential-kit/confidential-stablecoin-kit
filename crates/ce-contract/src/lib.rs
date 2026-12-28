@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! confidential-engine stage-1 wrapper contract (MVP build, 2026-11-08).
+//! confidential-engine stage-1 wrapper contract (interface version 2).
 //!
 //! # DEMO-ONLY
 //!
@@ -11,8 +11,10 @@
 //! Implemented (SPEC.md section 5): constructor, views, `register_key` (Schnorr PoK + issuer
 //! co-signature), `wrap`, `merge`, `confidential_transfer` (sigma proof on the host, one MSM),
 //! `unwrap` (issuer co-signature), velocity cap, `set_paused`, `set_frozen`, `extend_ttl`,
-//! `log_head`. Not in this build, reverting `FeatureDisabled` (#5): operators (CE-024),
-//! auditor and issuer key scheduling (CE-025), key rotation (CE-020), delayed unwraps,
+//! `log_head`. Interface version 2 (SPEC.md section 14) adds the payer-chosen auditor:
+//! `register_auditor`, `grant_auditor`, `revoke_auditor` and payments that name one auditor.
+//! Not in this build, reverting `FeatureDisabled` (#5): operators (CE-024), the contract-wide
+//! auditor key and issuer key scheduling (CE-025), key rotation (CE-020), delayed unwraps,
 //! clawback and range modes 1/2 (CE-026).
 #![no_std]
 
@@ -30,10 +32,13 @@ use sik_ce_crypto::context::{context_hash, log_next, AttestOp, AttestationContex
 use sik_ce_crypto::encoding::G1Point;
 use sik_ce_crypto::params::GEN_G;
 use sik_ce_crypto::sigma::{
-    check_point, verify_key_pok, verify_transfer_validity, KeyPokStatement, TransferContext,
-    TransferValidityStatement, KEY_POK_LEN, TRANSFER_PROOF_LEN,
+    check_point, verify_auditor_key_pok, verify_key_pok, verify_transfer_validity,
+    AuditorKeyPokStatement, KeyPokStatement, TransferContext, TransferValidityStatement,
+    KEY_POK_LEN, TRANSFER_PROOF_LEN, TRANSFER_PROOF_LEN_AUDITED,
 };
-use sik_ce_crypto::types::{TransferCiphertexts, TRANSFER_CT_LEN_NO_AUDITOR};
+use sik_ce_crypto::types::{
+    TransferCiphertexts, TRANSFER_CT_LEN_NO_AUDITOR, TRANSFER_CT_LEN_WITH_AUDITOR,
+};
 use sik_ce_crypto::CryptoError;
 use soroban_sdk::crypto::bn254::{Bn254Fr, Bn254G1Affine};
 use soroban_sdk::xdr::{FromXdr, ToXdr};
@@ -43,7 +48,7 @@ use soroban_sdk::{
 };
 
 /// Interface version (SPEC.md section 11).
-pub const INTERFACE_VERSION: u32 = 1;
+pub const INTERFACE_VERSION: u32 = 2;
 /// Minimum delay for oversight-key activation (SPEC.md 5.1), about one day at 5 s.
 pub const MIN_KEY_ACTIVATION_DELAY: u32 = 17_280;
 const LIMB_WEIGHTS: [u64; 4] = [1, 1 << 16, 1 << 32, 1 << 48];
@@ -121,8 +126,33 @@ fn load_account(env: &Env, a: &Address) -> AccountState {
 fn save_account(env: &Env, a: &Address, s: &AccountState) {
     let key = DataKey::Account(a.clone());
     env.storage().persistent().set(&key, s);
+    bump_persistent(env, &key);
+}
+
+fn bump_persistent(env: &Env, key: &DataKey) {
     let max = env.storage().max_ttl();
-    env.storage().persistent().extend_ttl(&key, max / 2, max);
+    env.storage().persistent().extend_ttl(key, max / 2, max);
+}
+
+/// The record of a registered auditor, or `AuditorNotRegistered`.
+fn load_auditor(env: &Env, a: &Address) -> AuditorInfo {
+    match env.storage().persistent().get(&DataKey::Auditor(a.clone())) {
+        Some(i) => i,
+        None => fail(env, Error::AuditorNotRegistered),
+    }
+}
+
+/// The auditor key for a payment from `from` that names `a`: registered and granted by `from`
+/// (SPEC.md 14.3), always from this contract's own state.
+fn granted_auditor_key(env: &Env, from: &Address, a: &Address) -> G1Point {
+    let info = load_auditor(env, a);
+    let grant = DataKey::AuditorGrant(from.clone(), a.clone());
+    if !env.storage().persistent().has(&grant) {
+        fail(env, Error::AuditorNotGranted);
+    }
+    bump_persistent(env, &DataKey::Auditor(a.clone()));
+    bump_persistent(env, &grant);
+    ok(env, G1Point::from_be_bytes_wellformed(&info.key.to_array()))
 }
 
 fn total_wrapped_get(env: &Env) -> i128 {
@@ -159,11 +189,16 @@ fn compute_context(
     valid_until: u32,
     ct_hash: &[u8; 32],
     amount: i128,
+    auditor: Option<&Address>,
 ) -> [u8; 32] {
     let (cbuf, cn) = addr_xdr(env, &env.current_contract_address());
     let (fbuf, fnn) = addr_xdr(env, from);
     let (tbuf, tn) = match to {
         Some(t) => addr_xdr(env, t),
+        None => ([0u8; MAX_ADDR_XDR], 0),
+    };
+    let (abuf, an) = match auditor {
+        Some(a) => addr_xdr(env, a),
         None => ([0u8; MAX_ADDR_XDR], 0),
     };
     let network = env.ledger().network_id().to_array();
@@ -176,13 +211,19 @@ fn compute_context(
         operator: &[],
         from_version,
         issuer_epoch,
-        auditor_epoch: 0,
+        auditor_epoch: auditor_epoch(auditor),
         range_mode: 0,
         valid_until,
         ct_hash,
         amount,
+        auditor: &abuf[..an],
     };
     ok(env, context_hash(&HostBackend::new(env), &ctx))
+}
+
+/// The auditor epoch of a payment: 1 if it names an auditor, else 0 (SPEC.md 14.3).
+fn auditor_epoch(auditor: Option<&Address>) -> u32 {
+    auditor.is_some() as u32
 }
 
 /// Issuer co-signature: `issuer.require_auth_for_args([context_hash])` (SPEC.md 7).
@@ -358,6 +399,7 @@ impl ConfidentialWrapper {
             0,
             &ct_hash,
             0,
+            None,
         );
         require_issuer(&env, &cfg.issuer, &ctx);
         let mut pk = [0u8; KEY_POK_LEN];
@@ -480,6 +522,7 @@ impl ConfidentialWrapper {
             p.valid_until_ledger,
             &empty,
             amount,
+            None,
         );
         require_issuer(&env, &cfg.issuer, &ctx);
 
@@ -575,8 +618,14 @@ impl ConfidentialWrapper {
             fail(&env, Error::SelfTransfer);
         }
         let p: TransferPayload = decode_strict(&env, &data);
-        if p.ciphertexts.len() as usize != TRANSFER_CT_LEN_NO_AUDITOR
-            || p.proof.len() as usize != TRANSFER_PROOF_LEN
+        // The named auditor, its epoch and both lengths must agree (SPEC.md 14.3).
+        let (ct_len, proof_len) = match p.auditor {
+            Some(_) => (TRANSFER_CT_LEN_WITH_AUDITOR, TRANSFER_PROOF_LEN_AUDITED),
+            None => (TRANSFER_CT_LEN_NO_AUDITOR, TRANSFER_PROOF_LEN),
+        };
+        if p.ciphertexts.len() as usize != ct_len
+            || p.proof.len() as usize != proof_len
+            || p.auditor_epoch != auditor_epoch(p.auditor.as_ref())
         {
             fail(&env, Error::BadEncoding);
         }
@@ -595,9 +644,6 @@ impl ConfidentialWrapper {
         if p.issuer_epoch != ik.epoch {
             fail(&env, Error::IssuerEpochMismatch);
         }
-        if p.auditor_epoch != 0 {
-            fail(&env, Error::AuditorEpochMismatch);
-        }
         if !p.range_proof.is_empty() {
             fail(&env, Error::RangeModeViolation);
         }
@@ -605,6 +651,10 @@ impl ConfidentialWrapper {
         if receiver.pending_credits >= cfg.max_pending_credits {
             fail(&env, Error::PendingFull);
         }
+        let ak = p
+            .auditor
+            .as_ref()
+            .map(|a| granted_auditor_key(&env, &from, a));
 
         from.require_auth();
         let ct_hash = sha256_bytes(&env, &p.ciphertexts);
@@ -618,15 +668,16 @@ impl ConfidentialWrapper {
             p.valid_until_ledger,
             &ct_hash,
             0,
+            p.auditor.as_ref(),
         );
         require_issuer(&env, &cfg.issuer, &ctx);
 
         // Parse and verify (the expensive step).
-        let mut ctw = [0u8; TRANSFER_CT_LEN_NO_AUDITOR];
-        p.ciphertexts.copy_into_slice(&mut ctw);
-        let bundle = ok(&env, TransferCiphertexts::from_wire(&ctw));
-        let mut prw = [0u8; TRANSFER_PROOF_LEN];
-        p.proof.copy_into_slice(&mut prw);
+        let mut ctw = [0u8; TRANSFER_CT_LEN_WITH_AUDITOR];
+        p.ciphertexts.copy_into_slice(&mut ctw[..ct_len]);
+        let bundle = ok(&env, TransferCiphertexts::from_wire(&ctw[..ct_len]));
+        let mut prw = [0u8; TRANSFER_PROOF_LEN_AUDITED];
+        p.proof.copy_into_slice(&mut prw[..proof_len]);
         let sk = ok(
             &env,
             G1Point::from_be_bytes_wellformed(&sender.key.to_array()),
@@ -646,11 +697,11 @@ impl ConfidentialWrapper {
                         sender_key: &sk,
                         receiver_key: &rk,
                         issuer_key: &ikp,
-                        auditor_key: None,
+                        auditor_key: ak.as_ref(),
                     },
                     ciphertexts: &bundle,
                 },
-                &prw,
+                &prw[..proof_len],
             ),
         );
 
@@ -722,8 +773,9 @@ impl ConfidentialWrapper {
             ciphertexts: p.ciphertexts,
             from_version: p.from_version,
             issuer_epoch: ik.epoch,
-            auditor_epoch: 0,
+            auditor_epoch: p.auditor_epoch,
             log_head: next,
+            auditor: p.auditor,
         }
         .publish(&env);
     }
@@ -754,9 +806,106 @@ impl ConfidentialWrapper {
         false
     }
 
+    // ---- payer-chosen auditor (SPEC.md section 14) ----
+
+    /// Register the auditor's own encryption key with a Schnorr proof of knowledge, once per
+    /// auditor (op AUDITOR_REGISTER, SPEC.md 14.2). Gives no access by itself, so the issuer does
+    /// not co-sign.
+    pub fn register_auditor(env: Env, auditor: Address, key: BytesN<64>, pok: Bytes) {
+        config(&env);
+        require_not_paused(&env);
+        auditor.require_auth();
+        let entry = DataKey::Auditor(auditor.clone());
+        if env.storage().persistent().has(&entry) {
+            fail(&env, Error::AuditorAlreadyRegistered);
+        }
+        if pok.len() as usize != KEY_POK_LEN {
+            fail(&env, Error::BadEncoding);
+        }
+        let kp = ok(&env, G1Point::from_be_bytes_wellformed(&key.to_array()));
+        let ct_hash = sha256_bytes(&env, &key.clone().into());
+        let ctx = compute_context(
+            &env,
+            AttestOp::AuditorRegister,
+            &auditor,
+            None,
+            0,
+            0,
+            0,
+            &ct_hash,
+            0,
+            None,
+        );
+        let mut pk = [0u8; KEY_POK_LEN];
+        pok.copy_into_slice(&mut pk);
+        ok(
+            &env,
+            verify_auditor_key_pok(
+                &HostBackend::new(&env),
+                &AuditorKeyPokStatement {
+                    context_hash: &ctx,
+                    key: &kp,
+                },
+                &pk,
+            ),
+        );
+        let info = AuditorInfo {
+            key: key.clone(),
+            registered_at_ledger: env.ledger().sequence(),
+        };
+        env.storage().persistent().set(&entry, &info);
+        bump_persistent(&env, &entry);
+        bump_instance(&env);
+        AuditorRegistered { auditor, key }.publish(&env);
+    }
+    /// Allow `auditor` to be named in payments from `account`. Granting again keeps the ledger of
+    /// the first grant.
+    pub fn grant_auditor(env: Env, account: Address, auditor: Address) {
+        config(&env);
+        require_not_paused(&env);
+        account.require_auth();
+        if load_account(&env, &account).frozen {
+            fail(&env, Error::AccountFrozen);
+        }
+        load_auditor(&env, &auditor);
+        let entry = DataKey::AuditorGrant(account.clone(), auditor.clone());
+        if !env.storage().persistent().has(&entry) {
+            env.storage()
+                .persistent()
+                .set(&entry, &env.ledger().sequence());
+        }
+        bump_persistent(&env, &entry);
+        bump_instance(&env);
+        AuditorGranted { account, auditor }.publish(&env);
+    }
+    /// Withdraw a grant. Allowed while paused or frozen. Affects future payments only: the
+    /// auditor can still open payments that already named it.
+    pub fn revoke_auditor(env: Env, account: Address, auditor: Address) {
+        config(&env);
+        account.require_auth();
+        let entry = DataKey::AuditorGrant(account.clone(), auditor.clone());
+        if !env.storage().persistent().has(&entry) {
+            fail(&env, Error::AuditorNotGranted);
+        }
+        env.storage().persistent().remove(&entry);
+        bump_instance(&env);
+        AuditorRevoked { account, auditor }.publish(&env);
+    }
+    /// Registered auditor record, if any.
+    pub fn auditor_info(env: Env, auditor: Address) -> Option<AuditorInfo> {
+        env.storage().persistent().get(&DataKey::Auditor(auditor))
+    }
+    /// Whether payments from `account` may currently name `auditor`.
+    pub fn is_auditor_granted(env: Env, account: Address, auditor: Address) -> bool {
+        env.storage()
+            .persistent()
+            .has(&DataKey::AuditorGrant(account, auditor))
+    }
+
     // ---- oversight keys and modes ----
 
-    /// Auditor channel not in this build (CE-025): reverts `FeatureDisabled`.
+    /// Contract-wide auditor key not in this build (CE-025): reverts `FeatureDisabled`. Payers
+    /// name their own auditor instead (`grant_auditor`).
     pub fn schedule_auditor_key(
         env: Env,
         _key: Option<BytesN<64>>,
@@ -765,7 +914,7 @@ impl ConfidentialWrapper {
     ) {
         fail(&env, Error::FeatureDisabled)
     }
-    /// Always `None` in this build (no auditor channel, CE-025).
+    /// Always `None` in this build (no contract-wide auditor key, CE-025).
     pub fn auditor_key(_env: Env) -> Option<AuditorKeyInfo> {
         None
     }
@@ -799,7 +948,8 @@ impl ConfidentialWrapper {
             fail(&env, Error::FeatureDisabled);
         }
     }
-    /// Pause all state-changing entry points except `merge`, `set_frozen`, `extend_ttl` (admin).
+    /// Pause all state-changing entry points except `merge`, `revoke_auditor`, `set_frozen` and
+    /// `extend_ttl` (admin).
     pub fn set_paused(env: Env, paused: bool) {
         let cfg = config(&env);
         cfg.admin.require_auth();
@@ -876,3 +1026,7 @@ impl ConfidentialWrapper {
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod test_auditor;
+#[cfg(test)]
+mod test_auditor_payload;

@@ -32,11 +32,13 @@ pub enum DomainTag {
     BalanceEquality,
     /// Stage 2: range proof over a limb or balance commitment.
     RangeProof,
+    /// Schnorr proof of knowledge for auditor key registration (SPEC.md 14.2).
+    AuditorKeyPok,
 }
 
 impl DomainTag {
     /// All tags, for uniqueness tests.
-    pub const ALL: [DomainTag; 12] = [
+    pub const ALL: [DomainTag; 13] = [
         DomainTag::GeneratorH,
         DomainTag::KeyPok,
         DomainTag::TransferValidity,
@@ -49,6 +51,7 @@ impl DomainTag {
         DomainTag::PartialDecryptDleq,
         DomainTag::BalanceEquality,
         DomainTag::RangeProof,
+        DomainTag::AuditorKeyPok,
     ];
 
     /// The ASCII tag bytes.
@@ -66,6 +69,7 @@ impl DomainTag {
             DomainTag::PartialDecryptDleq => "SIK-CE/v1/threshold/partial-decrypt-dleq",
             DomainTag::BalanceEquality => "SIK-CE/v2/sigma/ct-commitment-equality",
             DomainTag::RangeProof => "SIK-CE/v2/range/proof",
+            DomainTag::AuditorKeyPok => "SIK-CE/v1/sigma/auditor-key-pok",
         }
     }
 }

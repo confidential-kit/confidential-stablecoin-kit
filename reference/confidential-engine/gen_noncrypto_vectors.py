@@ -32,6 +32,7 @@ DOMAIN_TAGS = [
     "SIK-CE/v1/threshold/partial-decrypt-dleq",
     "SIK-CE/v2/sigma/ct-commitment-equality",
     "SIK-CE/v2/range/proof",
+    "SIK-CE/v1/sigma/auditor-key-pok",
 ]
 
 

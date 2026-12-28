@@ -8,17 +8,21 @@
 //! program never writes a file and never logs a secret (G-SECRETS). It makes no network calls.
 //!
 //! Ops: `keygen`, `context-hash`, `register`, `transfer`, `verify`, `issuer-check`,
-//! `holder-decrypt`, `holder-check`, `holder-pending`, `derive-h`.
+//! `holder-decrypt`, `holder-check`, `holder-pending`, `derive-h`, `auditor-register`,
+//! `auditor-decrypt`. `transfer` and `issuer-check` take an optional `auditor_key`, together with
+//! the auditor's address in `ctx.auditor` and `ctx.auditor_epoch` 1. `verify` takes an optional
+//! `auditor_key`, and an optional `ctx` that must hash to `context_hash`.
 
 use std::io::Read;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sik_ce_client::bsgs::Bsgs;
-use sik_ce_client::issuer::check_transfer;
-use sik_ce_client::keys::{HolderKey, IssuerKey};
+use sik_ce_client::issuer::check_transfer_audited;
+use sik_ce_client::keys::{AuditorKey, HolderKey, IssuerKey};
 use sik_ce_client::transfer::{
-    holder_check_balance, holder_decrypt_point, holder_decrypt_transfer, prove_transfer, Side,
+    auditor_decrypt_transfer, holder_check_balance, holder_decrypt_point, holder_decrypt_transfer,
+    prove_transfer, prove_transfer_audited, Side,
 };
 use sik_ce_client::NativeBackend;
 use sik_ce_crypto::backend::HashBackend;
@@ -66,6 +70,9 @@ struct Ctx {
     /// i128 as a decimal string.
     #[serde(default)]
     amount: Option<String>,
+    /// `XDR(ScVal::Address(auditor))`, or empty.
+    #[serde(default)]
+    auditor: String,
 }
 
 fn op_of(s: &str) -> Res<AttestOp> {
@@ -73,6 +80,7 @@ fn op_of(s: &str) -> Res<AttestOp> {
         "register" => AttestOp::Register,
         "transfer" => AttestOp::Transfer,
         "unwrap" => AttestOp::Unwrap,
+        "auditor-register" => AttestOp::AuditorRegister,
         _ => return Err(format!("unsupported op {s}")),
     })
 }
@@ -83,6 +91,7 @@ fn ctx_hash(c: &Ctx, op: AttestOp, ct_bytes: &[u8]) -> Res<[u8; 32]> {
     let from = unhex(&c.from)?;
     let to = unhex(&c.to)?;
     let operator = unhex(&c.operator)?;
+    let auditor = unhex(&c.auditor)?;
     let ct_hash = NativeBackend
         .sha256(&[ct_bytes])
         .map_err(|e| format!("{e:?}"))?;
@@ -106,6 +115,7 @@ fn ctx_hash(c: &Ctx, op: AttestOp, ct_bytes: &[u8]) -> Res<[u8; 32]> {
             valid_until: c.valid_until,
             ct_hash: &ct_hash,
             amount,
+            auditor: &auditor,
         },
     )
     .map_err(|e| format!("{e:?}"))
@@ -132,6 +142,27 @@ fn cts(v: &Value) -> Res<TransferCiphertexts> {
         .map_err(|e| format!("bad ciphertexts: {e:?}"))
 }
 
+/// The optional `auditor_key` of a payment.
+fn given_auditor_key(v: &Value) -> Res<Option<G1Point>> {
+    match v.get("auditor_key") {
+        Some(_) => Ok(Some(point(s(v, "auditor_key")?)?)),
+        None => Ok(None),
+    }
+}
+
+/// As [`given_auditor_key`], checked against the context: the key and the address come together,
+/// with auditor epoch 1 (SPEC.md 14.3).
+fn auditor_key(v: &Value, c: &Ctx) -> Res<Option<G1Point>> {
+    let key = given_auditor_key(v)?;
+    if key.is_some() == c.auditor.is_empty() {
+        return Err("auditor_key and ctx.auditor must be given together".into());
+    }
+    if key.is_some() && c.auditor_epoch != 1 {
+        return Err("ctx.auditor_epoch must be 1 when an auditor is named".into());
+    }
+    Ok(key)
+}
+
 fn run(op: &str, v: &Value) -> Res<Value> {
     match op {
         "keygen" => match s(v, "kind")? {
@@ -142,6 +173,11 @@ fn run(op: &str, v: &Value) -> Res<Value> {
             }
             "issuer" => {
                 let k = IssuerKey::generate();
+                Ok(json!({"secret": hex::encode(k.secret().to_be_bytes()),
+                          "public": hex::encode(k.public().to_be_bytes())}))
+            }
+            "auditor" => {
+                let k = AuditorKey::generate();
                 Ok(json!({"secret": hex::encode(k.secret().to_be_bytes()),
                           "public": hex::encode(k.public().to_be_bytes())}))
             }
@@ -169,8 +205,28 @@ fn run(op: &str, v: &Value) -> Res<Value> {
                       "pok": hex::encode(pok)}),
             )
         }
+        "auditor-register" => {
+            let k =
+                AuditorKey::from_secret(&scalar(s(v, "secret")?)?).map_err(|e| format!("{e:?}"))?;
+            let key = k.public().to_be_bytes();
+            let c = ctx(v)?;
+            let h = ctx_hash(&c, AttestOp::AuditorRegister, &key)?;
+            let pok = k.prove_pok(&h).map_err(|e| format!("{e:?}"))?;
+            Ok(
+                json!({"key": hex::encode(key), "context_hash": hex::encode(h),
+                      "pok": hex::encode(pok)}),
+            )
+        }
+        "auditor-decrypt" => {
+            let k =
+                AuditorKey::from_secret(&scalar(s(v, "secret")?)?).map_err(|e| format!("{e:?}"))?;
+            let t = Bsgs::new(16);
+            let a = auditor_decrypt_transfer(&k, &cts(v)?, &t).map_err(|e| format!("{e:?}"))?;
+            Ok(json!({"amount": a.map(|x| x.to_string())}))
+        }
         "transfer" => {
             let c = ctx(v)?;
+            let ak = auditor_key(v, &c)?;
             let (sk, rk, ik) = (
                 point(s(v, "sender_key")?)?,
                 point(s(v, "receiver_key")?)?,
@@ -181,7 +237,11 @@ fn run(op: &str, v: &Value) -> Res<Value> {
                 ctx_hash(&c, AttestOp::Transfer, wire)
                     .map_err(|_| sik_ce_crypto::CryptoError::BackendFailure)
             };
-            let pt = prove_transfer(&f, &sk, &rk, &ik, amount).map_err(|e| format!("{e:?}"))?;
+            let pt = match &ak {
+                Some(ak) => prove_transfer_audited(&f, &sk, &rk, &ik, ak, amount),
+                None => prove_transfer(&f, &sk, &rk, &ik, amount),
+            }
+            .map_err(|e| format!("{e:?}"))?;
             Ok(json!({"ciphertexts": hex::encode(&pt.ciphertexts_wire),
                       "proof": hex::encode(&pt.proof),
                       "context_hash": hex::encode(pt.context_hash)}))
@@ -194,13 +254,22 @@ fn run(op: &str, v: &Value) -> Res<Value> {
                 point(s(v, "issuer_key")?)?,
             );
             let h = h32(s(v, "context_hash")?)?;
+            let ak = if v.get("ctx").is_some() {
+                let x = ctx(v)?;
+                if ctx_hash(&x, AttestOp::Transfer, &unhex(s(v, "ciphertexts")?)?)? != h {
+                    return Err("context_hash is not the hash of ctx and ciphertexts".into());
+                }
+                auditor_key(v, &x)?
+            } else {
+                given_auditor_key(v)?
+            };
             let st = TransferValidityStatement {
                 context: TransferContext {
                     context_hash: &h,
                     sender_key: &sk,
                     receiver_key: &rk,
                     issuer_key: &ik,
-                    auditor_key: None,
+                    auditor_key: ak.as_ref(),
                 },
                 ciphertexts: &c,
             };
@@ -211,12 +280,13 @@ fn run(op: &str, v: &Value) -> Res<Value> {
             let ik = IssuerKey::from_secret(&scalar(s(v, "issuer_secret")?)?)
                 .map_err(|e| format!("{e:?}"))?;
             let c = ctx(v)?;
+            let ak = auditor_key(v, &c)?;
             let wire = unhex(s(v, "ciphertexts")?)?;
             // The issuer recomputes the hash it will sign from the bytes it was shown.
             let h = ctx_hash(&c, AttestOp::Transfer, &wire)?;
             let bundle = cts(v)?;
             let t = Bsgs::new(16);
-            let d = check_transfer(
+            let d = check_transfer_audited(
                 &ik,
                 &h,
                 &point(s(v, "sender_key")?)?,
@@ -225,10 +295,13 @@ fn run(op: &str, v: &Value) -> Res<Value> {
                 &unhex(s(v, "proof")?)?,
                 u(v, "sender_shadow_balance")?,
                 &t,
+                ak.as_ref(),
             )
             .map_err(|e| format!("{e:?}"))?;
             Ok(json!({
                 "context_hash": hex::encode(h),
+                "auditor": (!c.auditor.is_empty()).then_some(&c.auditor),
+                "auditor_key": v.get("auditor_key"),
                 "proof_ok": d.proof_ok,
                 "limbs": d.limbs.to_vec(),
                 "limbs_in_range": d.limbs_in_range,

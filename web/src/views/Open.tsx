@@ -5,18 +5,21 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle, FolderOpen, LockKey, MinusCircle, Prohibit } from '@phosphor-icons/react';
 import wasmUrl from 'virtual:ce-web-url';
 import { openedCsv } from '../model/csv';
-import { tidyAmount } from '../model/data';
+import { tidyAmount, type AppData } from '../model/data';
 import { parseKey } from '../model/key';
 import { STATUS_TEXT, formatUnits, openAll, type CeWeb, type OpenResult, type OpenStatus } from '../model/open';
 import { nameOf, recorded, run } from '../run';
+import { forgetOpened, rememberOpened, useData } from '../session';
 import { Button, EmptyState, ProvenanceChip, UnknownValue, cn, truncateMiddle } from '../ui/kit';
-import { Parties, TxLink, cipherPreview } from './common';
+import { Parties, SessionGap, SessionTag, TxLink, cipherPreview } from './common';
 
 /** What the page remembers after opening: never the key. */
 interface Opened {
   address: string | null;
   otherContract: string | null;
   results: OpenResult[];
+  /** The list that the key was tried on; a payment made later is not in it. */
+  data: AppData;
 }
 
 let module: Promise<CeWeb> | null = null;
@@ -39,8 +42,8 @@ const ICON: Record<OpenStatus, ReactNode> = {
 };
 const NOT_THIS_KEY = 'Either the key is wrong, or a part of the amount is out of range. The page cannot tell which.';
 
-function saveCsv(results: OpenResult[]): void {
-  const url = URL.createObjectURL(new Blob([openedCsv(run, results)], { type: 'text/csv;charset=utf-8' }));
+function saveCsv(data: AppData, results: OpenResult[]): void {
+  const url = URL.createObjectURL(new Blob([openedCsv(data, results)], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = 'opened-payments.csv';
@@ -49,13 +52,21 @@ function saveCsv(results: OpenResult[]): void {
 }
 
 function whose(o: Opened): string {
-  const named = [...new Set(run.accepted.flatMap((p) => (p.auditor ? [p.auditor] : [])))];
+  const named = [...new Set(o.data.accepted.flatMap((p) => (p.auditor ? [p.auditor] : [])))];
   if (o.address === null) return 'Address not known: a pasted key does not say whose it is.';
   const who = run.names[o.address] ? `${nameOf(o.address)} (${truncateMiddle(o.address)})` : truncateMiddle(o.address);
   return named.includes(o.address) ? `The key file says it is for ${who}, the auditor named on a payment below.` : `The key file says it is for ${who}. No payment below names this auditor.`;
 }
 
+/** "one payment opens", from the payments that name this auditor. */
+function wouldOpen(data: AppData, name: string): string {
+  const n = data.accepted.filter((p) => p.auditor && nameOf(p.auditor) === name).length;
+  return n === 0 ? 'no payment opens' : n === 1 ? 'one payment opens' : `${n} payments open`;
+}
+
 function Results({ opened, onClear }: { opened: Opened; onClear: () => void }) {
+  const { data } = opened;
+  const session = data.accepted.some((p) => p.session);
   const count = opened.results.filter((r) => r.status === 'opened').length;
   return (
     <div className="overflow-hidden rounded-md border border-line bg-surface">
@@ -67,7 +78,7 @@ function Results({ opened, onClear }: { opened: Opened; onClear: () => void }) {
           <p className="text-sm text-ink-2">{whose(opened)}</p>
         </div>
         <div className="flex shrink-0 gap-2">
-          {count > 0 && <Button onClick={() => saveCsv(opened.results)}>Export CSV</Button>}
+          {count > 0 && <Button onClick={() => saveCsv(data, opened.results)}>Export CSV</Button>}
           <Button onClick={onClear}>Clear</Button>
         </div>
       </div>
@@ -87,7 +98,7 @@ function Results({ opened, onClear }: { opened: Opened; onClear: () => void }) {
           </tr>
         </thead>
         <tbody>
-          {run.accepted.map((p) => {
+          {data.accepted.map((p) => {
             const r = opened.results.find((x) => x.tx === p.tx)!;
             const status = (
               <span className="inline-flex items-center gap-1.5" title={r.status === 'not-this-key' ? NOT_THIS_KEY : undefined}>
@@ -98,7 +109,10 @@ function Results({ opened, onClear }: { opened: Opened; onClear: () => void }) {
             return (
               <tr key={p.tx} className="border-t border-line">
                 <td className="px-4 py-3 align-middle">
-                  <Parties from={p.from} to={p.to} />
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <Parties from={p.from} to={p.to} />
+                    {p.session && <SessionTag />}
+                  </span>
                   <span className="mt-1 flex flex-col gap-0.5 text-xs text-ink-2 md:hidden">
                     {status}
                     <TxLink hash={p.tx} />
@@ -130,13 +144,14 @@ function Results({ opened, onClear }: { opened: Opened; onClear: () => void }) {
           {opened.results.some((r) => r.status === 'not-this-key') ? `${NOT_THIS_KEY} ` : ''}
           {count > 0 ? 'This page decrypted the amount from the encrypted bytes.' : 'This page tried the key on the encrypted bytes.'} It did not keep the key.
         </p>
-        <ProvenanceChip {...recorded(undefined, 'The encrypted bytes come from the recorded run; this page decrypted them.')} className="self-start" />
+        <ProvenanceChip {...recorded(undefined, `The encrypted bytes come from the recorded run${session ? ' and from this session' : ''}; this page decrypted them.`)} className="self-start" />
       </div>
     </div>
   );
 }
 
 export function Open() {
+  const data = useData();
   const [opened, setOpened] = useState<Opened | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
@@ -150,6 +165,7 @@ export function Open() {
     if (picker.current) picker.current.value = '';
     setOpened(null);
     setError(null);
+    forgetOpened();
   };
   useEffect(() => {
     window.addEventListener('pagehide', clear); // also when the page is kept for the back button
@@ -176,8 +192,10 @@ export function Open() {
     try {
       const ce = await ceWeb();
       if (mine !== attempt.current) return;
-      const results = openAll(ce, key, run.accepted);
-      setOpened({ address: key.address, otherContract: key.contract !== null && key.contract !== run.contract ? key.contract : null, results });
+      const results = openAll(ce, key, data.accepted);
+      const mineHere = new Set(data.accepted.flatMap((p) => (p.session ? [p.tx] : [])));
+      rememberOpened(new Map(results.flatMap((r) => (r.amount !== null && mineHere.has(r.tx) ? [[r.tx, tidyAmount(formatUnits(r.amount))] as const] : []))));
+      setOpened({ address: key.address, otherContract: key.contract !== null && key.contract !== run.contract ? key.contract : null, results, data });
     } catch (e) {
       if (mine === attempt.current) setError(e instanceof Error ? e.message : 'The browser module failed.');
     } finally {
@@ -200,6 +218,10 @@ export function Open() {
       <div className="mb-6 max-w-prose">
         <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Open as auditor</h1>
         <p className="mt-2 text-md text-ink-2">Load an auditor&rsquo;s key. This page then decrypts the payments that name that auditor, on this computer.</p>
+      </div>
+
+      <div className="mb-5 overflow-hidden rounded-md empty:hidden">
+        <SessionGap />
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
@@ -270,8 +292,8 @@ export function Open() {
             {run.demoKeys ? (
               <p>
                 The run shown here wrote two keys into the folder <code className="font-mono text-xs text-ink">.demo-keys</code>. Load{' '}
-                <code className="whitespace-nowrap font-mono text-xs text-ink">auditor-1.json</code> and one payment opens. Load{' '}
-                <code className="whitespace-nowrap font-mono text-xs text-ink">auditor-2.json</code> and none does.
+                <code className="whitespace-nowrap font-mono text-xs text-ink">auditor-1.json</code> and {wouldOpen(data, 'auditor 1')}. Load{' '}
+                <code className="whitespace-nowrap font-mono text-xs text-ink">auditor-2.json</code> and {wouldOpen(data, 'auditor 2')}.
               </p>
             ) : (
               <p>

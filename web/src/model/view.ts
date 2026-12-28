@@ -10,7 +10,7 @@ export interface Reading {
 
 const nameOf = (data: AppData, address: string) => data.names[address] ?? address;
 
-/** What `role` reads of one accepted payment, from the decryptions of the recorded run. */
+/** What `role` reads of one accepted payment: from the decryptions of the recorded run, or for a payment of this session as withSession says. */
 export function reading(data: AppData, p: Accepted, role: Role): Reading {
   const auditor = p.auditor && nameOf(data, p.auditor);
   switch (role) {
@@ -19,7 +19,8 @@ export function reading(data: AppData, p: Accepted, role: Role): Reading {
     case 'payer':
       return p.from === data.payer ? { amount: p.opened.payer, why: `Sent by ${nameOf(data, data.payer)}` } : { amount: null, why: `Sent by ${nameOf(data, p.from)}` };
     case 'auditor':
-      if (p.auditor === data.auditor && p.opened.auditor !== null) return { amount: p.opened.auditor, why: `Names ${auditor}` };
+      if (p.auditor === data.auditor && p.opened.auditor !== null) return { amount: p.opened.auditor, why: `Names ${auditor}${p.session ? ', opened here' : ''}` };
+      if (p.session && p.auditor === data.auditor) return { amount: null, why: `Names ${auditor}, not opened here` };
       return { amount: null, why: auditor ? `Names ${auditor}` : 'Names no auditor' };
     case 'issuer':
       return { amount: p.opened.issuer, why: "Has the issuer's copy" };

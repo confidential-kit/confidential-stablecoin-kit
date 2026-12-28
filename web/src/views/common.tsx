@@ -2,7 +2,8 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, ArrowSquareOut } from '@phosphor-icons/react';
 import type { Accepted } from '../model/data';
-import { explorerTx, nameOf } from '../run';
+import { explorerTx, live, nameOf } from '../run';
+import { useSession } from '../session';
 import { cn, formatLedger, truncateMiddle } from '../ui/kit';
 
 export function Section({ title, lede, children }: { title: string; lede?: ReactNode; children: ReactNode }) {
@@ -50,6 +51,22 @@ export function When({ time, ledger }: { time: string; ledger: number }) {
       {time.slice(11, 16)} UTC
       <span className="ml-2 text-xs text-ink-3">{formatLedger(ledger)}</span>
     </span>
+  );
+}
+
+/** Marks a payment that was made through this page, not in the recorded run. */
+export function SessionTag() {
+  return <span className="whitespace-nowrap rounded-xs border border-line bg-sunken px-1.5 py-px text-xs text-ink-2">This session</span>;
+}
+
+/** Says that the session's payments are missing from a list, and why. Nothing without a live build. */
+export function SessionGap() {
+  const { link, said } = useSession();
+  if (!live || link === 'ready' || link === 'loading') return null;
+  return (
+    <p role="status" className="border-t border-line bg-serious-wash px-4 py-2.5 text-sm text-ink">
+      {link === 'other-run' ? 'Another demo is running now. Reload the page to see its payments.' : `${said ? 'The session of the demo cannot be read' : 'The demo on your computer does not answer'}, so payments of this session may be missing here.`}
+    </p>
   );
 }
 

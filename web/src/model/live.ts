@@ -36,7 +36,7 @@ export async function readFromTestnet(contract: string, accepted: Accepted[], si
   const res = await fetch(TESTNET_RPC, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getEvents', params: { startLedger, filters: [{ type: 'contract', contractIds: [contract] }], pagination: { limit: 100 } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getEvents', params: { startLedger, filters: [{ type: 'contract', contractIds: [contract] }], pagination: { limit: 1000 } } }),
     signal,
   });
   if (!res.ok) throw new Error(`The testnet RPC answered with HTTP ${res.status}.`);

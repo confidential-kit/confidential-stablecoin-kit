@@ -178,7 +178,7 @@ export function AppShell({
                     href={n.href}
                     aria-current={n.active ? 'page' : undefined}
                     className={cn(
-                      'whitespace-nowrap rounded-sm px-2.5 py-1.5 text-sm',
+                      'inline-flex items-center whitespace-nowrap rounded-sm px-2.5 py-1.5 text-sm max-md:min-h-11',
                       n.active ? 'bg-accent-wash font-medium text-accent' : 'text-ink-2 hover:text-ink',
                     )}
                   >

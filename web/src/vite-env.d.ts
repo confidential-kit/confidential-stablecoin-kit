@@ -2,7 +2,8 @@
 /// <reference types="vite/client" />
 
 declare module 'virtual:run' {
-  const data: import('./model/data').AppData;
+  /** `live`: this build belongs to a running `pnpm demo`, which can send payments. */
+  const data: import('./model/data').AppData & { live: boolean };
   export default data;
 }
 declare module 'virtual:ce-web-url' {

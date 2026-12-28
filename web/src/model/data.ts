@@ -17,8 +17,13 @@ export interface Accepted {
   ciphertexts: string;
   /** The event value as recorded, base64 XDR; compared with testnet by model/live.ts. */
   eventXdr: string;
-  /** Decrypted during the recorded run, by the party named. Null: that party did not open it. */
+  /**
+   * Decrypted during the recorded run, by the party named. Null: that party did not open it. For a
+   * payment of this session see withSession (model/session.ts).
+   */
   opened: { payer: string; auditor: string | null; issuer: string };
+  /** Made through this page, not part of the recorded run. */
+  session?: true;
 }
 
 export interface Refused {
@@ -31,6 +36,7 @@ export interface Refused {
   error: string;
   /** As the network reports it, e.g. `Error(Contract, #602)`; with its cause when the issuer's smart account refused. */
   code: string;
+  session?: true;
 }
 
 /** The signature with which the issuer approved registrations, payments and unwraps. */
@@ -44,6 +50,7 @@ export interface Approval {
 export interface NotSubmitted {
   what: string;
   why: string;
+  session?: true;
 }
 
 export interface Cost {

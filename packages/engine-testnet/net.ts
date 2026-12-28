@@ -1,15 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Retries for the public testnet services, which drop connections now and then. DEMO-ONLY.
+import { rpc } from '@stellar/stellar-sdk';
 
 const TRANSIENT = /fetch failed|network error|socket hang up|timed? ?out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|UND_ERR|status(?: code)? (?:429|50[234])\b/i;
 
-/** True when the request may not have reached the service: worth asking again. */
+/** JSON-RPC codes for a request that is wrong in itself: asking again gives the same answer. */
+const WRONG_REQUEST = [-32700, -32600, -32601, -32602];
+
+/** True when the request may not have reached the service, or failed inside it: worth asking again. */
 export function isTransient(e: unknown): boolean {
+  if (typeof e === 'object' && e !== null && !(e instanceof Error)) {
+    const { code } = e as { code?: unknown }; // the SDK throws the RPC's errors as plain objects
+    return typeof code === 'number' && !WRONG_REQUEST.includes(code);
+  }
   for (let x = e, depth = 0; x instanceof Error && depth < 4; x = x.cause, depth++) {
     const code = (x as { code?: unknown }).code;
     if (TRANSIENT.test(x.message) || TRANSIENT.test(x.name) || (typeof code === 'string' && TRANSIENT.test(code))) return true;
   }
   return false;
+}
+
+/** What went wrong, as text. The SDK throws the RPC's errors as plain objects: `{ code, message }`. */
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : typeof e === 'object' ? JSON.stringify(e) : String(e);
 }
 
 /** Run `call`; after a transient failure wait and try again, at most `tries` times in total. */
@@ -47,6 +60,9 @@ export function retrying<T extends object>(client: T): T {
   });
 }
 
+/** The RPC client of the runner. A request without an answer in 15 seconds counts as dropped. */
+export const rpcClient = (url: string, o: rpc.Server.Options = {}): rpc.Server => retrying(new rpc.Server(url, { timeout: 15_000, ...o }));
+
 interface Landing<S, R> {
   send: () => Promise<S>;
   /** The outcome on the ledger, or null while the transaction is not there. */
@@ -64,7 +80,11 @@ interface Landing<S, R> {
  */
 export async function land<S, R>(o: Landing<S, R>, { pollMs = 1000, resendMs = 10_000, giveUpMs = 130_000 } = {}): Promise<R> {
   const refused = o.refused(await o.send());
-  if (refused !== null) throw new Error(refused);
+  if (refused !== null) {
+    const landed = await o.find(); // an earlier copy, when the answer to it was lost
+    if (landed !== null) return landed;
+    throw new Error(refused);
+  }
   const start = Date.now();
   for (let sentAt = start; Date.now() - start < giveUpMs; ) {
     const found = await o.find();

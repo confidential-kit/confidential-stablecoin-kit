@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState } from 'react';
-import { BookOpen, Key, ListBullets } from '@phosphor-icons/react';
+import { BookOpen, Key, ListBullets, PaperPlaneTilt } from '@phosphor-icons/react';
 import { AppShell, GateBadge } from './ui/kit';
 import { How } from './views/How';
 import { Open } from './views/Open';
 import { Payments } from './views/Payments';
+import { Send } from './views/Send';
 
 const ROUTES = [
   { href: '#/', label: 'Payments', icon: <ListBullets aria-hidden />, view: Payments },
+  { href: '#/send', label: 'Send a payment', icon: <PaperPlaneTilt aria-hidden />, view: Send },
   { href: '#/open', label: 'Open as auditor', icon: <Key aria-hidden />, view: Open },
   { href: '#/how', label: 'How it works', icon: <BookOpen aria-hidden />, view: How },
 ];

@@ -20,18 +20,28 @@ Plan: [MILESTONES.md](MILESTONES.md). Crypto rules: [docs/CRYPTO-RULES.md](docs/
 ## Requirements
 
 - Node.js 22.18 or later (24 recommended, `.nvmrc`), pnpm 10.22.0
-- Rust 1.97.1 with `wasm32v1-none` and `wasm32-unknown-unknown` (`rust-toolchain.toml`)
-- Stellar CLI (25.2.0 used here), to build the contract
+- [rustup](https://rustup.rs). It installs Rust 1.97.1 with `wasm32v1-none` and `wasm32-unknown-unknown` (`rust-toolchain.toml`) at the first build; a Rust without rustup does not
+- A C linker for Rust (`cc`, from gcc or clang)
+- [Stellar CLI](https://developers.stellar.org/docs/tools/cli) to build the contract. Only version 25.2.0 was tried
 
 ## Demo
 
 ```sh
-pnpm demo              # one fresh run on testnet with throwaway keys (about four minutes), then the page
+pnpm demo              # one fresh run on testnet with throwaway keys (about four minutes), then the page, where you can send payments
 pnpm demo --recorded   # the page with the committed recording; no testnet, no keys
 pnpm demo --quantum-issuer   # a fresh run in which the issuer approves with ML-DSA (about four minutes)
 ```
 
-The page shows the same payments as the public, the payer, the auditor and the issuer read them. `pnpm demo` writes the two auditors' keys to `.demo-keys/` (git-ignored). Load `auditor-1.json` under "Open as auditor" and one payment opens; `auditor-2.json` opens none. Decryption happens in the page. Amounts hidden from the public; issuer-visible; not zero-knowledge.
+The first `pnpm demo` also installs the packages and builds the Rust code, so it takes longer than the four minutes, which are for the run on testnet. `--recorded` needs Rust too, but not the Stellar CLI.
+
+The page shows the same payments as the public, the payer, the auditor and the issuer read them. `pnpm demo` writes the two auditors' keys to `.demo-keys/` (git-ignored). Load `auditor-1.json` under "Open as auditor" and one payment of the run opens; `auditor-2.json` opens none of them. Decryption happens in the page. Amounts hidden from the public; issuer-visible; not zero-knowledge.
+
+`pnpm demo` stays running after the page opens, and under "Send a payment" you can send DUSD from Alice to Bob on testnet yourself. Type an amount, name auditor 1, auditor 2 or none, and allow or remove an auditor. The refusals are real:
+
+- More than Alice's balance: the issuer refuses, and nothing is signed or sent.
+- An auditor who is not allowed: the contract refuses, and the failed transaction is on the ledger.
+
+A new payment that names an auditor opens with that auditor's key file. The keys of Alice, Bob and the issuer stay in the memory of the program on your computer; the page has none of them. Ctrl+C ends the program and those keys are gone. With `--recorded` there is nothing to send.
 
 With `--quantum-issuer` the issuer can approve payments with a quantum-resistant signature (ML-DSA, FIPS 204). The issuer is then an OpenZeppelin smart account on testnet with one signer, an ML-DSA-65 key that is made for the run and discarded. See [Limits](#limits) for what this does not cover.
 
@@ -81,6 +91,8 @@ Submissions for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stell
 - Testnet only. The proof has not been reviewed by an outside cryptographer.
 - The issuer sees every amount. The payer chooses the auditor and may name none, so this is disclosure, not supervision. Which auditor a payment names is public.
 - With `--quantum-issuer` only the issuer's approval uses ML-DSA. The amounts use elliptic-curve encryption, so a future quantum computer could read recorded ones. Payer, auditor and admin accounts, the account that issues DUSD, transaction fees and the network itself still use ed25519. `pq-kit`, its verifier and this kit are unaudited.
+- Sending from the page works only with `pnpm demo` running on the same computer. Its program answers on 127.0.0.1 only, and only requests that carry the page's own address, one at a time. Any program on this computer, also one of another user, can send such requests: it can make payments, change auditors, and read Alice's balance and the amounts. The accounts are throwaway testnet accounts and hold nothing of value.
+- If testnet does not answer and it is not certain whether a payment happened, the demo takes no more payments and asks you to restart it.
 - The proof does not show that amounts are in range: only the issuer checks that before it signs.
 
 ## Licence

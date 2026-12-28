@@ -5,6 +5,8 @@ import type { AppData } from './model/data';
 import type { Provenance } from './ui/kit';
 
 export const run: AppData = raw;
+/** This page was built by a running `pnpm demo` that can send payments. */
+export const live: boolean = raw.live;
 
 /** The issuer's signature in this run, in words. */
 export const quantumIssuer = run.approval.signature === 'ML-DSA-65';

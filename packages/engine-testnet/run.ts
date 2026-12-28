@@ -34,6 +34,9 @@
 //                       holder key) for the web page; needs --out. Without it every key is discarded.
 //   --quantum-issuer    the issuer approves with ML-DSA-65; without --out the run is recorded in
 //                       fixtures/confidential-engine/testnet-run-ml-dsa/
+//   --live <port> --page-port <port>
+//                       after the run, keep the keys in memory and take payments from the page at
+//                       127.0.0.1:<page-port> (live/), until SIGINT or SIGTERM; needs --demo-keys
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -57,7 +60,9 @@ import {
 } from '@stellar/stellar-sdk';
 import { parseOptions, writeDemoKeys } from './options.ts';
 import { approveUnwrap, checkAuthEntry, issuerCall, type ExpectedCall } from './auth-check.ts';
-import { land, retrying, withRetry } from './net.ts';
+import { NOT_GRANTED, afterLanding, liveSession, settle } from './live/session.ts';
+import { UnknownOutcome, startLive } from './live/server.ts';
+import { errorMessage, land, rpcClient, withRetry } from './net.ts';
 import { SecretCheck } from './secrets.ts';
 import { checkPqContracts, wrapperIssuer } from './pq/chain.ts';
 import { ISSUER_RULE, PQ_TESTNET, checkIssuerRule, issuerAccountArgs, signIssuerEntry } from './pq/issuer.ts';
@@ -80,7 +85,7 @@ if (!/(^|[.-])testnet([.-]|$)/i.test(RPC_HOST) && !['localhost', '127.0.0.1'].in
 
 const OPTIONS = parseOptions(process.argv.slice(2), ROOT);
 
-const server = retrying(new rpc.Server(RPC_URL));
+const server = rpcClient(RPC_URL);
 /** The most we offer per transaction to be included, in stroops, on top of the resource fee. The network charges what the ledger needs, usually 100. */
 const MAX_BID = '1000000';
 const NETWORK_ID = createHash('sha256').update(PASSPHRASE).digest('hex');
@@ -94,6 +99,13 @@ function say(line: string): void {
   SECRETS.assertAbsent(line, 'a line to print');
   console.log(line);
 }
+/** Why something failed, fit to print. */
+function reason(e: unknown): string {
+  const why = errorMessage(e);
+  return SECRETS.foundIn(why) ? 'stopped; the reason is not shown because it holds a secret key of this run (G-SECRETS)' : why;
+}
+/** Set when the run is over and the page can ask for payments. */
+let live = false;
 
 // ------------------------------------------------------------------ helpers
 
@@ -219,32 +231,37 @@ function onChain(r: rpc.Api.GetTransactionResponse): Pick<TxRecord, 'actual_cpu_
 async function submit(tx: Transaction, kp: Keypair[], label: string, extra: Partial<TxRecord> = {}): Promise<TxRecord> {
   for (const k of kp) tx.sign(k);
   const hash = Buffer.from(tx.hash()).toString('hex');
+  const look = async () => {
+    const got = await server.getTransaction(hash);
+    return { found: got.status === rpc.Api.GetTransactionStatus.NOT_FOUND ? null : got, closeTime: Number(got.latestLedgerCloseTime) };
+  };
   const r = await land({
     send: () => server.sendTransaction(tx),
     refused: (s) => (s.status === 'ERROR' ? `send error ${s.errorResult?.toXDR('base64') ?? ''}` : null),
-    find: async () => {
-      const got = await server.getTransaction(hash);
-      return got.status === rpc.Api.GetTransactionStatus.NOT_FOUND ? null : got;
-    },
+    find: async () => (await look()).found,
   }).catch((e: unknown) => {
-    throw new Error(`${label} (${hash}): ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+    const why = `${label} (${hash}): ${errorMessage(e)}`;
+    if (live) return settle(look, Number(tx.timeBounds!.maxTime), why); // the run stops here; a session goes on, so it must know
+    throw new Error(why, { cause: e });
   });
   const ok = r.status === rpc.Api.GetTransactionStatus.SUCCESS;
-  const res = 'resultXdr' in r && r.resultXdr ? r.resultXdr : undefined;
-  const rec: TxRecord = {
-    label,
-    hash,
-    status: ok ? 'SUCCESS' : 'FAILED',
-    ledger: 'ledger' in r ? Number(r.ledger) : 0,
-    created_at: 'createdAt' in r ? new Date(Number(r.createdAt) * 1000).toISOString() : '',
-    fee_charged_stroops: res ? res.feeCharged.toString() : 'unknown',
-    tx_size_bytes: tx.toEnvelope().toXDR().length,
-    ...onChain(r),
-    ...extra,
-  };
-  txs.push(rec);
-  say(`  ${rec.status.padEnd(7)} ${label}  ledger ${rec.ledger}  fee ${rec.fee_charged_stroops}  ${rec.hash}`);
-  return rec;
+  return afterLanding(hash, ok, () => {
+    const res = 'resultXdr' in r && r.resultXdr ? r.resultXdr : undefined;
+    const rec: TxRecord = {
+      label,
+      hash,
+      status: ok ? 'SUCCESS' : 'FAILED',
+      ledger: 'ledger' in r ? Number(r.ledger) : 0,
+      created_at: 'createdAt' in r ? new Date(Number(r.createdAt) * 1000).toISOString() : '',
+      fee_charged_stroops: res ? res.feeCharged.toString() : 'unknown',
+      tx_size_bytes: tx.toEnvelope().toXDR().length,
+      ...onChain(r),
+      ...extra,
+    };
+    txs.push(rec);
+    say(`  ${rec.status.padEnd(7)} ${label}  ledger ${rec.ledger}  fee ${rec.fee_charged_stroops}  ${rec.hash}`);
+    return rec;
+  });
 }
 
 async function classic(source: Keypair, ops: xdr.Operation[], label: string, signers: Keypair[] = [source]): Promise<TxRecord> {
@@ -427,7 +444,7 @@ async function submitRejected(
     ...(bad?.signedFor ? { signature_made_for_context_hash: bad.signedFor } : {}),
     declared_resource_fee_stroops: resourceFee.toString(),
   });
-  if (rec.status !== 'FAILED') throw new Error(`${label}: expected the chain to reject it`);
+  if (rec.status !== 'FAILED') throw new UnknownOutcome(`${label}: expected the chain to reject it`, { tx: rec.hash }); // a payment was made
   if (rec.result_code !== 'invokeHostFunctionTrapped') throw new Error(`${label}: failed on chain with ${rec.result_code}, not in the contract`);
   if (rec.onchain_errors && !rec.onchain_errors.includes(code)) throw new Error(`${label}: expected ${code} on chain, got: ${rec.onchain_errors.join(', ')}`);
   if (causeCode && !rec.onchain_errors?.includes(causeCode)) throw new Error(`${label}: expected ${causeCode} on chain, got: ${rec.onchain_errors?.join(', ') ?? 'no diagnostic events'}`);
@@ -498,7 +515,7 @@ async function view(source: string, contract: string, fn: string, args: xdr.ScVa
 }
 
 /** The `ConfidentialTransfer` event of a transaction, read back from the RPC. */
-async function transferEvent(contract: string, rec: TxRecord): Promise<{ ciphertexts: string; auditor: unknown; auditor_epoch: unknown }> {
+async function transferEvent(contract: string, rec: Pick<TxRecord, 'hash' | 'ledger'>): Promise<{ ciphertexts: string; auditor: unknown; auditor_epoch: unknown; value_xdr: string }> {
   let why = 'not returned';
   for (let i = 0; i < 20; i++) {
     try {
@@ -506,10 +523,10 @@ async function transferEvent(contract: string, rec: TxRecord): Promise<{ ciphert
       const e = events.find((x) => x.txHash === rec.hash && scValToNative(x.topic[0]!) === 'confidential_transfer');
       if (e) {
         const v = scValToNative(e.value) as Record<string, unknown>;
-        return { ciphertexts: hex(v.ciphertexts), auditor: v.auditor, auditor_epoch: v.auditor_epoch };
+        return { ciphertexts: hex(v.ciphertexts), auditor: v.auditor, auditor_epoch: v.auditor_epoch, value_xdr: e.value.toXDR('base64') };
       }
     } catch (e) {
-      why = e instanceof Error ? e.message : JSON.stringify(e); // an RPC node may lag behind the ledger
+      why = errorMessage(e); // an RPC node may lag behind the ledger
     }
     await sleep(1500);
   }
@@ -554,6 +571,7 @@ async function createQuantumIssuer(deployer: Keypair): Promise<{ approver: Appro
 // ------------------------------------------------------------------ run
 
 async function main(): Promise<void> {
+  if (OPTIONS.live && process.channel) process.on('disconnect', () => process.exit(1)); // scripts/demo.mjs is gone
   const started = new Date().toISOString();
   const version = await server.getVersionInfo();
   const network = await server.getNetwork();
@@ -1135,10 +1153,57 @@ async function main(): Promise<void> {
     for (const p of paths) say(`demo auditor key ${p}`);
   }
   say(`total_wrapped ${fmt(totalWrapped)} DUSD; issuer shadow total ${fmt(shadowTotal)}; match ${run.reconciliation.matches}`);
+
+  // ---- with --live: payments that the page asks for, until this program is stopped (live/)
+  if (!OPTIONS.live) return;
+  live = true;
+  const auditors = { 1: a1, 2: a2 };
+  const inTemplate = new Set([...auditedPaid.sim.transactionData.build().resources.footprint.readOnly].map((k) => k.toXDR('base64')));
+  const session = await liveSession<Built>({
+    contract,
+    from: alice.publicKey(),
+    to: bob.publicKey(),
+    auditors,
+    balance: () => shadow.alice!,
+    record: (amount) => {
+      shadow.alice! -= amount;
+      shadow.bob! += amount;
+    },
+    isAllowed: async (who) => {
+      const granted = await view(alice.publicKey(), contract, 'is_auditor_granted', [addr(alice.publicKey()), addr(who)]);
+      return typeof granted === 'boolean' ? granted : fail('is_auditor_granted did not answer true or false');
+    },
+    build: async (amount, who) => buildTransfer(amount, alice, bob, aliceEnc, bobEnc, who ? { address: who, key: await auditorKey(who) } : undefined),
+    check: async (b) => {
+      const d = await issuerCheck(b, alice, bob, aliceEnc, bobEnc, 'alice');
+      return { approve: d.approve === true, sufficient: d.sufficient === true, amount: d.amount === null ? null : str(d.amount), hash: str(d.context_hash) };
+    },
+    refusal: async (b) => {
+      const sim = await simulateTransfer(b);
+      return rpc.Api.isSimulationSuccess(sim) ? null : simError(sim);
+    },
+    send: async (b, hash) => (await invoke(alice, contract, 'confidential_transfer', argsFor(alice, bob, b.data), 'alice -> bob confidential transfer', { issuer, hash })).rec,
+    // The audited payment of the run is the template: the same work, with the keys of this auditor.
+    sendRefused: (b, who) => reject(b.data, [], auditedPaid.sim, 'REFUSED: payment naming an auditor who is not allowed', NOT_GRANTED, auditorKeys(who).filter((k) => !inTemplate.has(k.toXDR('base64')))),
+    event: (tx) => transferEvent(contract, tx),
+    holds: async (version, balance) => {
+      for (let i = 0; i < 20; i++) {
+        const st = await accountState(contract, alice.publicKey());
+        if (st.version === version) return ce('holder-check', { secret: aliceEnc.secret, available: st.available, balance: balance.toString() }).ok === true;
+        await sleep(1000); // an RPC node may lag behind the ledger
+      }
+      throw new Error('testnet did not show the new state of the account');
+    },
+    setAllowed: async (who, allow) => (await invoke(alice, contract, allow ? 'grant_auditor' : 'revoke_auditor', [addr(alice.publicKey()), addr(who)], `alice ${allow ? 'grant_auditor' : 'revoke_auditor'} ${who === a1 ? 'auditor_1' : 'auditor_2'}`)).rec,
+    report: (e) => console.error(`  problem: ${reason(e)}`),
+  });
+  const api = await startLive({ ...OPTIONS.live, session, check: SECRETS });
+  const end = () => void api.close().then(() => process.exit(0)); // the keys were in memory only
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, end);
+  say('live session ready');
 }
 
 main().catch((e: unknown) => {
-  const why = String(e instanceof Error ? e.message : e);
-  console.error(SECRETS.foundIn(why) ? 'stopped; the reason is not shown because it holds a secret key of this run (G-SECRETS)' : why);
+  console.error(reason(e));
   process.exit(1);
 });

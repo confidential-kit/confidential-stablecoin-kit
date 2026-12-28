@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
-import { isTransient, land, retrying, withRetry } from '../net.ts';
+import { isTransient, land, retrying, rpcClient, withRetry } from '../net.ts';
 
 const dropped = () => new TypeError('fetch failed', { cause: Object.assign(new Error('read'), { code: 'ECONNRESET' }) });
 
@@ -64,4 +66,32 @@ test('a refused transaction stops at once; a refused repeat does not', async () 
 
 test('a transaction that never lands ends with a plain error', async () => {
   await assert.rejects(land({ send: async () => 1, refused: taken, find: async () => null }, fast), /did not include the transaction in time/);
+});
+
+test("the RPC's own failures are transient, a request that it calls wrong is not", () => {
+  for (const code of [-32603, -32000]) assert.equal(isTransient({ code, message: 'x' }), true, String(code));
+  for (const e of [{ code: -32600, message: 'startLedger must be within the ledger range' }, { code: -32601, message: 'x' }, { code: -32602, message: 'x' }, { message: 'x' }, {}]) assert.equal(isTransient(e), false, JSON.stringify(e));
+});
+
+test('the RPC client: no answer in time and an RPC error are asked again, with the same bytes', async (t) => {
+  const bodies: string[] = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d)).on('end', () => {
+      bodies.push(body);
+      if (bodies.length === 1) return; // never answered
+      const failed = bodies.length === 2;
+      res.setHeader('content-type', 'application/json').end(JSON.stringify({ jsonrpc: '2.0', id: 1, ...(failed ? { error: { code: -32603, message: 'internal' } } : { result: { status: 'healthy' } }) }));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const client = rpcClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, { allowHttp: true, timeout: 100 });
+  assert.deepEqual(await client.getHealth(), { status: 'healthy' });
+  assert.equal(bodies.length, 3);
+  assert.equal(new Set(bodies).size, 1);
+});
+
+test('refused because an earlier copy has landed, whose answer was lost: found, not refused', async () => {
+  assert.equal(await land({ send: async () => 1, refused: () => 'bad sequence', find: async () => 'landed' }, fast), 'landed');
 });

@@ -8,6 +8,7 @@ import { buildData, errorName, tidyAmount, type RawRun, type Role } from '../src
 import { KEY_KIND, parseKey } from '../src/model/key.ts';
 import { compareEvents } from '../src/model/live.ts';
 import { formatUnits, openAll, type CeWeb } from '../src/model/open.ts';
+import { Failure, ask, checkAmount, findAsked, issuerRefusalWords, parseUnits, readAuditor, readPay, readState, refusalName, withHashes, withSession, type SessionState } from '../src/model/session.ts';
 import { readable, reading } from '../src/model/view.ts';
 
 const rawText = readFileSync(new URL('../../fixtures/confidential-engine/testnet-run-v2/latest.json', import.meta.url), 'utf8');
@@ -215,4 +216,95 @@ test('events that the RPC no longer keeps are reported as gone, other errors as 
   assert.deepEqual(compareEvents({ result: { events: [], latestLedger: 7_120_000, oldestLedger: 7_000_000 } }, data.accepted, at), { state: 'gone' });
   assert.throws(() => compareEvents({ error: { message: 'busy' } }, data.accepted, at), /busy/);
   assert.throws(() => compareEvents({}, data.accepted, at), /empty answer/);
+});
+
+// ---- the live session of "Send a payment"
+
+const address = (name: string) => Object.entries(data.names).find(([, n]) => n === name)![0];
+const sample = data.accepted[0]!; // real ciphertexts and event of the recorded run
+const paid = (i: number, auditor: string | null) => ({ tx: String(i).repeat(64), ledger: 6_480_000 + i, time: '2026-12-28T09:00:00Z', from: data.payer, to: address('bob'), auditor, ciphertexts: sample.ciphertexts, eventXdr: sample.eventXdr, amount: '12.5000000' });
+const session = (over: Partial<SessionState> = {}): SessionState => ({
+  contract: data.contract,
+  asset: 'DUSD',
+  balance: '554.25',
+  auditors: [1, 2].map((id) => ({ id: id as 1 | 2, address: address(`auditor ${id}`), allowed: id === 1 })),
+  payments: [paid(1, address('auditor 1')), paid(2, address('auditor 2')), paid(3, null)],
+  refused: [{ tx: '4'.repeat(64), ledger: 6_480_004, time: '2026-12-28T09:01:00Z', from: data.payer, to: address('bob'), auditor: address('auditor 2'), code: 'Error(Contract, #602) AuditorNotGranted' }],
+  stopped: null,
+  ...over,
+});
+
+test('an amount is checked with the limits of the program that sends it', () => {
+  for (const [typed, units] of [['12.5', 125_000_000n], [' 1 ', 10_000_000n], ['0.0000001', 1n], ['1000000', 10_000_000_000_000n]] as const) assert.deepEqual(checkAmount(typed), { ok: true, units });
+  for (const typed of ['', ' ', '0', '0.0', '-1', '+1', '1e3', '1,000', '.5', '5.', 'NaN', '0x10', '1.00000001', '1000000.0000001', '1 2', '١']) assert.equal(checkAmount(typed).ok, false, JSON.stringify(typed));
+  assert.equal(parseUnits(formatUnits(5_542_500_001n)), 5_542_500_001n);
+});
+
+test('session payments come before the recorded run, newest first, and each role reads what it may', () => {
+  const all = withSession(data, session(), new Map());
+  assert.deepEqual(all.accepted.slice(0, 4).map((p) => [p.tx[0], p.session ?? false]), [['3', true], ['2', true], ['1', true], [data.accepted[0]!.tx[0], false]]);
+  assert.deepEqual([readable(all, 'public'), readable(all, 'payer'), readable(all, 'auditor'), readable(all, 'issuer')], [0, 6, 1, 6]);
+  assert.deepEqual(reading(all, all.accepted[2]!, 'auditor'), { amount: null, why: 'Names auditor 1, not opened here' });
+  assert.deepEqual([all.refused[0]!.why, all.refused[0]!.error], ['Names auditor 2, who is not allowed.', 'AuditorNotGranted']);
+  assert.equal(all.refused.length, data.refused.length + 1);
+  assert.equal(withSession(data, null, new Map()), data);
+});
+
+test('the auditor view shows a session amount only after the page opened it', () => {
+  const all = withSession(data, session(), new Map([['1'.repeat(64), '12.5']]));
+  assert.deepEqual(reading(all, all.accepted[2]!, 'auditor'), { amount: '12.5', why: 'Names auditor 1, opened here' });
+  assert.equal(readable(all, 'auditor'), 2);
+});
+
+test('refusals have a name and plain words', () => {
+  assert.deepEqual(['Error(Contract, #602) AuditorNotGranted', 'Error(Contract, #602)', 'AuditorNotGranted', 'Error(Auth, InvalidAction)'].map(refusalName), ['AuditorNotGranted', 'AuditorNotGranted', 'AuditorNotGranted', 'Error(Auth, InvalidAction)']);
+  const over = issuerRefusalWords({ units: 9_000_000_000n, auditor: 1, reason: 'over-balance', balance: '554.2500000' }, 'DUSD');
+  assert.deepEqual(over, { what: 'alice to bob, 900 DUSD, naming auditor 1', why: "The issuer's record showed 554.25 DUSD for alice." });
+  assert.equal(issuerRefusalWords({ units: 1n, auditor: null, reason: 'other', balance: '1' }, 'DUSD').why, 'A check before signing did not pass.');
+});
+
+test('an answer with a wrong shape is refused, not shown', () => {
+  assert.deepEqual(readState(session()), session());
+  for (const bad of [null, {}, { ...session(), balance: 'x' }, { ...session(), payments: [{ ...paid(1, null), tx: 'javascript:1' }] }, { ...session(), payments: [{ ...paid(1, null), ciphertexts: 'zz' }] }, { ...session(), auditors: [{ id: 3, address: data.auditor, allowed: true }] }]) assert.throws(() => readState(bad));
+  assert.throws(() => readPay({ outcome: 'other', balance: '1' }));
+  assert.throws(() => readAuditor({ auditor: 1, allowed: 'yes', tx: null }));
+  assert.deepEqual(readPay({ outcome: 'refused-by-issuer', reason: 'over-balance', balance: '1' }), { outcome: 'refused-by-issuer', reason: 'over-balance', balance: '1' });
+});
+
+test('a request says which kind of failure it met, and an answer that is not understood is never a result', async () => {
+  const answer = (status: number, body: string) => (async () => new Response(body, { status })) as typeof fetch;
+  const failure = async (get: typeof fetch) => {
+    const e = await ask('pay', readPay, { amount: '1', auditor: null }, get).then(() => null, (x: unknown) => x);
+    assert.ok(e instanceof Failure);
+    return [e.kind, e.message];
+  };
+  const lost = ['lost', 'The demo on this computer did not answer.'];
+  assert.deepEqual(await failure(answer(409, '{"error":"Busy."}')), ['busy', 'Busy.']);
+  assert.deepEqual(await failure(answer(503, '{"error":"Stopped."}')), ['stopped', 'Stopped.']);
+  assert.deepEqual(await failure(answer(400, '{"error":"No."}')), ['refused', 'No.']);
+  assert.deepEqual(await failure(answer(500, 'Internal server error')), lost);
+  assert.deepEqual(await failure(answer(200, '{"outcome":"accepted"}')), lost);
+  assert.deepEqual(await failure((() => Promise.reject(new TypeError('failed to fetch'))) as typeof fetch), lost);
+  let sent: [unknown, RequestInit | undefined] | null = null;
+  await ask('auditor', readAuditor, { auditor: 2, allowed: true }, (async (url, init) => ((sent = [url, init]), new Response('{"auditor":2,"allowed":true,"tx":null}'))) as typeof fetch);
+  assert.deepEqual([sent![0], sent![1]?.method, sent![1]?.body], ['/api/auditor', 'POST', '{"auditor":2,"allowed":true}']);
+});
+
+test('after a lost answer, a payment is taken for the one asked for only with its amount and auditor', () => {
+  const s = session();
+  const known = new Set([s.payments[1]!.tx, s.payments[2]!.tx, s.refused[0]!.tx]); // new: 12.5 for auditor 1
+  assert.equal(findAsked(s, known, { units: 125_000_000n, auditor: 1 }), s.payments[0]);
+  assert.equal(findAsked(s, known, { units: 125_000_001n, auditor: 1 }), 'others');
+  assert.equal(findAsked(s, known, { units: 125_000_000n, auditor: 2 }), 'others');
+  assert.equal(findAsked(s, known, { units: 125_000_000n, auditor: null }), 'others');
+  const all = new Set([...s.payments, ...s.refused].map((x) => x.tx));
+  assert.equal(findAsked(s, all, { units: 125_000_000n, auditor: 1 }), 'nothing');
+  all.delete(s.refused[0]!.tx); // a refusal does not say its amount
+  assert.equal(findAsked(s, all, { units: 125_000_000n, auditor: 2 }), 'others');
+});
+
+test('a transaction hash in a sentence is found, and nothing else', () => {
+  const tx = 'ab'.repeat(32);
+  assert.deepEqual(withHashes(`On the ledger (transaction ${tx}), but not checked.`), ['On the ledger (transaction ', { tx }, '), but not checked.']);
+  for (const plain of ['No hash.', tx.slice(1), `${tx}0`, tx.toUpperCase()]) assert.deepEqual(withHashes(plain), [plain]);
 });

@@ -91,6 +91,17 @@ export function How() {
         </ol>
       </Section>
 
+      <Section title="Sending one yourself">
+        <p className="max-w-prose text-sm text-ink-2">
+          Under{' '}
+          <a href="#/send" className="text-accent underline">
+            Send a payment
+          </a>{' '}
+          you can take these steps yourself on testnet, with test money and throwaway accounts. It needs <code className="font-mono text-xs text-ink">pnpm demo</code> running on your own computer.
+          That program holds the keys and signs; this page only tells it the amount and the auditor.
+        </p>
+      </Section>
+
       <Section title="Who can read what">
         <p className="mb-2 text-xs text-ink-3 sm:hidden">Scroll the table sideways to see every reader.</p>
         <div className="overflow-x-auto rounded-md border border-line bg-surface" tabIndex={0} role="region" aria-label="Who can read what">

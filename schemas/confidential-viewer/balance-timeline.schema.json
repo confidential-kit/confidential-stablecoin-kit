@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/sik/confidential-viewer/balance-timeline.schema.json",
+  "title": "cvw-balance-timeline/1",
+  "description": "Replay result. Amounts are decimal strings in base units. NEVER contains blinding factors, openings or keys.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "banner", "network", "contractId", "account", "decimals", "symbol", "window", "entries", "onChain", "warnings", "eventLogDigest"],
+  "properties": {
+    "schema": { "const": "cvw-balance-timeline/1" },
+    "banner": { "type": "string", "pattern": "G-ZK" },
+    "network": { "const": "testnet" },
+    "contractId": { "type": "string" },
+    "account": { "type": "string" },
+    "decimals": { "type": "integer", "minimum": 0, "maximum": 38 },
+    "symbol": { "type": "string" },
+    "window": { "oneOf": [{ "type": "null" }, { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "integer" }, "to": { "type": "integer" } } }] },
+    "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } },
+    "onChain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ledger", "spendableMatches", "receivingMatches", "spendableCommitment", "receivingCommitment"],
+      "properties": {
+        "ledger": { "type": ["integer", "null"] },
+        "spendableMatches": { "type": ["boolean", "null"] },
+        "receivingMatches": { "type": ["boolean", "null"] },
+        "spendableCommitment": { "type": ["string", "null"], "pattern": "^[0-9a-f]{128}$" },
+        "receivingCommitment": { "type": ["string", "null"], "pattern": "^[0-9a-f]{128}$" }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "enum": ["W_NO_KEY", "W_HISTORY_GAP", "W_ORDER", "W_MISMATCH", "W_UNSUPPORTED_EVENT", "W_SPENDER_ACTIVITY", "W_UNAUDITED_BACKEND"] },
+          "message": { "type": "string" },
+          "at": { "$ref": "#/$defs/eventId" }
+        }
+      }
+    },
+    "eventLogDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "$defs": {
+    "eventId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ledger", "txHash", "eventIndex"],
+      "properties": { "ledger": { "type": "integer" }, "txHash": { "type": "string" }, "eventIndex": { "type": "integer" } }
+    },
+    "amount": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["state", "value"], "properties": { "state": { "const": "known" }, "value": { "type": "string", "pattern": "^-?\\d+$" } } },
+        { "type": "object", "additionalProperties": false, "required": ["state", "reason"], "properties": { "state": { "const": "unknown" }, "reason": { "enum": ["no_viewing_key", "not_decryptable_by_holder", "missing_history", "decrypt_failed", "opening_mismatch", "order_ambiguous", "auditor_channel_only"] } } }
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ledgerCloseTime", "kind", "direction", "counterparty", "amountIsPublic", "amount", "spendableAfter", "receivingAfter", "consistency", "note"],
+      "properties": {
+        "id": { "$ref": "#/$defs/eventId" },
+        "ledgerCloseTime": { "type": "string" },
+        "kind": { "enum": ["register", "deposit", "merge", "withdraw", "transfer", "spender_transfer", "set_spender", "revoke_spender", "clawback"] },
+        "direction": { "enum": ["in", "out", "internal", "none"] },
+        "counterparty": { "type": ["string", "null"] },
+        "amountIsPublic": { "type": "boolean" },
+        "amount": { "$ref": "#/$defs/amount" },
+        "spendableAfter": { "$ref": "#/$defs/amount" },
+        "receivingAfter": { "$ref": "#/$defs/amount" },
+        "consistency": { "enum": ["not_checked", "matches_chain", "mismatch", "not_applicable"] },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

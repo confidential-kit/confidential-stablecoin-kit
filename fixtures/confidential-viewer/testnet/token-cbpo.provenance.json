@@ -1,0 +1,55 @@
+{
+ "schema": "cvw-fixture-provenance/1",
+ "banner": "G-ZK: on-chain proofs for this token are NOT zero-knowledge until a ZK verifier is merged and audited (OZ audit finding CR-03). Amounts are encrypted from the public, not private. Testnet only. Unaudited tooling.",
+ "fixture": "token-cbpo.eventlog.json",
+ "kind": "testnet capture (read-only RPC getEvents)",
+ "capturedAt": "2026-11-08T13:08:53.747Z",
+ "capturedBy": "scripts/capture-testnet-events.ts",
+ "rpcUrl": "https://soroban-testnet.stellar.org",
+ "getHealth": {
+  "status": "healthy",
+  "latestLedger": 5623922,
+  "oldestLedger": 5502963,
+  "ledgerRetentionWindow": 120960
+ },
+ "requestedRange": {
+  "from": 5502963,
+  "to": 5623922
+ },
+ "eventLedgers": {
+  "first": 5574722,
+  "last": 5577329,
+  "firstTime": "2026-11-05T16:47:30.000Z",
+  "lastTime": "2026-11-05T20:24:46.000Z"
+ },
+ "eventCount": 771,
+ "decodedCount": 766,
+ "skippedSymbols": {
+  "underlying_asset_set": 1,
+  "verifier_set": 1,
+  "auditor_set": 1,
+  "address_as_field_set": 1,
+  "compliance_config_changed": 1
+ },
+ "eventLogDigest": "f05a53495eecf6531b23e35ae52b130a7cde27d2a4b2f7ccc3f24cb6a5e7168e",
+ "contract": {
+  "id": "CBPOETC6O7OICY6ETMACRCKC7OEGDDFKNP4BFXHRRZXUZQPMTCWQS6Y6",
+  "wasmHash": "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3",
+  "instanceAddresses": {
+   "Admin": "GDVHA4TOIQ3537XDMWFCCCNTESX327M7KHKOYMT63NTI7THI4GX2ZTJ6",
+   "Auditor": "CC2REX343FJQGBILDKPIS3CMHGUIZC4KOYBC5DYBRBV37OYQ3IFTQ4SN",
+   "UnderlyingAsset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+   "Verifier": "CCLFCZ63KLYS3KLFAQ6EL4BB6MDWJASBX5OG56LC34ML67DUBCCNIBIM"
+  },
+  "ozV080TestdataCompliantTokenWasmSha256": "557c8c4464f44ff224ac10d87a208d1cad79693df23b702f5484057c79224a7e",
+  "matchesOzTestdataCompliantToken": false,
+  "note": "Third-party token found on public testnet by scanning getEvents for confidential-token symbols. Event layout checked by the strict decoder (every data map must match the OZ v0.8.0 #[contractevent] structs exactly)."
+ },
+ "underlying": {
+  "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "decimals": 7,
+  "symbol": "native",
+  "readBy": "simulateTransaction (never submitted)"
+ },
+ "keys": "none: this capture contains public chain data only"
+}

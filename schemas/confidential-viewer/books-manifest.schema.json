@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/sik/confidential-viewer/books-manifest.schema.json",
+  "title": "cvw-books-manifest/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "banner", "generatedAt", "account", "contractId", "eventLogDigest", "files", "counts", "pricing", "limitations"],
+  "properties": {
+    "schema": { "const": "cvw-books-manifest/1" },
+    "banner": { "type": "string", "pattern": "G-ZK" },
+    "generatedAt": { "type": "string" },
+    "account": { "type": "string" },
+    "contractId": { "type": "string" },
+    "eventLogDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "sha256", "rows"],
+        "properties": { "name": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "rows": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "public", "derived", "decrypted", "unknown"],
+      "properties": { "total": { "type": "integer" }, "public": { "type": "integer" }, "derived": { "type": "integer" }, "decrypted": { "type": "integer" }, "unknown": { "type": "integer" } }
+    },
+    "pricing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "pricedRows", "unpricedRows"],
+      "properties": { "source": { "enum": ["none", "manual_csv"] }, "pricedRows": { "type": "integer" }, "unpricedRows": { "type": "integer" } }
+    },
+    "limitations": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+  }
+}

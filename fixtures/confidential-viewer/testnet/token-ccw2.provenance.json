@@ -1,0 +1,53 @@
+{
+ "schema": "cvw-fixture-provenance/1",
+ "banner": "G-ZK: on-chain proofs for this token are NOT zero-knowledge until a ZK verifier is merged and audited (OZ audit finding CR-03). Amounts are encrypted from the public, not private. Testnet only. Unaudited tooling.",
+ "fixture": "token-ccw2.eventlog.json",
+ "kind": "testnet capture (read-only RPC getEvents)",
+ "capturedAt": "2026-11-08T13:04:00.023Z",
+ "capturedBy": "scripts/capture-testnet-events.ts",
+ "rpcUrl": "https://soroban-testnet.stellar.org",
+ "getHealth": {
+  "status": "healthy",
+  "latestLedger": 5623870,
+  "oldestLedger": 5502911,
+  "ledgerRetentionWindow": 120960
+ },
+ "requestedRange": {
+  "from": 5502911,
+  "to": 5623870
+ },
+ "eventLedgers": {
+  "first": 5521283,
+  "last": 5545642,
+  "firstTime": "2026-11-02T14:34:15.000Z",
+  "lastTime": "2026-11-04T00:24:10.000Z"
+ },
+ "eventCount": 37,
+ "decodedCount": 33,
+ "skippedSymbols": {
+  "underlying_asset_set": 1,
+  "verifier_set": 1,
+  "auditor_set": 1,
+  "address_as_field_set": 1
+ },
+ "eventLogDigest": "d8320e6aa98a79929b5d41bd03c259c1f3fae08ad16a84e3116547c77d907ca5",
+ "contract": {
+  "id": "CCW2HZS5FG2SUJUHTK3VCCCFHIBBAO5A3PAGJXTUC3B6EDDAB6BF2KBK",
+  "wasmHash": "36eab1ba482c3c8577d1992b6122735f8cf678213589fe82ac77aaf6b785b0f9",
+  "instanceAddresses": {
+   "Auditor": "CCW4LKGSDHAUCYY6XDZGBDG57KEED46BUCZ2ZRAT3ROOCYSWFTNBDL3H",
+   "UnderlyingAsset": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+   "Verifier": "CDZAGLNT32MS5SA3HT3M2YHY45Z32PHQN5VBCEOQ4ZJAFESMJU3TJCAC"
+  },
+  "ozV080TestdataCompliantTokenWasmSha256": "557c8c4464f44ff224ac10d87a208d1cad79693df23b702f5484057c79224a7e",
+  "matchesOzTestdataCompliantToken": false,
+  "note": "Third-party token found on public testnet by scanning getEvents for confidential-token symbols. Event layout checked by the strict decoder (every data map must match the OZ v0.8.0 #[contractevent] structs exactly)."
+ },
+ "underlying": {
+  "contractId": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+  "decimals": 7,
+  "symbol": "USDC",
+  "readBy": "simulateTransaction (never submitted)"
+ },
+ "keys": "none: this capture contains public chain data only"
+}

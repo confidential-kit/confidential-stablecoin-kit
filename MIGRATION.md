@@ -55,10 +55,10 @@ Each move keeps the tool's recorded evidence byte-identical. Provenance files ke
 
 | Source | Target | Status |
 |---|---|---|
-| `confidential-viewer/{src,test}` | `packages/viewer` (`@sik/confidential-viewer`, bin `cvw`) | planned |
-| `confidential-viewer/schemas/` | `schemas/confidential-viewer/` | planned |
-| `confidential-viewer/fixtures/` | `fixtures/confidential-viewer/` (testnet captures byte-identical) | planned |
-| `confidential-viewer/scripts/` | `packages/viewer/scripts/` | planned |
-| `confidential-viewer/*.md`, `docs/` | `docs/confidential-viewer/` | planned |
+| `confidential-viewer/{src,test}` | `packages/viewer` (`@sik/confidential-viewer`, bin `cvw`) | done (M5, 2026-12-27; path strings, one test comment and package settings; listed in work/CSK-007/EVIDENCE.md) |
+| `confidential-viewer/schemas/` | `schemas/confidential-viewer/` | done (M5) |
+| `confidential-viewer/fixtures/` | `fixtures/confidential-viewer/` (testnet captures byte-identical) | done (M5) |
+| `confidential-viewer/scripts/` | `packages/viewer/scripts/` | done (M5) |
+| `confidential-viewer/*.md`, `docs/` | `docs/confidential-viewer/` | done (M5; screenshots not copied) |
 | `confidential-viewer/web/` | merged into `web/` in M14; its `../../src` imports become package imports in M5 | planned |
 | `.tools/oz-stellar-contracts` and `zk-diff-harness/.cache/oz-stellar-contracts` | one read-only checkout at `.cache/oz-stellar-contracts` (git-ignored), fetched by script | planned |

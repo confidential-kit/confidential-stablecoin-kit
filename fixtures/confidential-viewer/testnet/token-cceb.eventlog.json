@@ -1,0 +1,249 @@
+{
+ "schema": "cvw-event-log/1",
+ "banner": "G-ZK: on-chain proofs for this token are NOT zero-knowledge until a ZK verifier is merged and audited (OZ audit finding CR-03). Amounts are encrypted from the public, not private. Testnet only. Unaudited tooling.",
+ "network": "testnet",
+ "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+ "account": null,
+ "sources": [
+  {
+   "kind": "rpc",
+   "url": "https://soroban-testnet.stellar.org",
+   "fetchedAt": "2026-11-08T13:05:08.342Z"
+  }
+ ],
+ "coverage": {
+  "requested": {
+   "from": 5502927,
+   "to": 5623886
+  },
+  "served": [
+   {
+    "from": 5502957,
+    "to": 5623886
+   }
+  ],
+  "gaps": [
+   {
+    "from": 5502927,
+    "to": 5502956
+   }
+  ],
+  "complete": false,
+  "rpcOldestLedger": 5502927,
+  "indexerIngestedThrough": null,
+  "seam": null
+ },
+ "events": [
+  {
+   "ledger": 5522080,
+   "txHash": "ce12ba420ab3842b19e414a2f02608f0fad0eb849d0b5d370b9b4da767262e84",
+   "eventIndex": 0,
+   "txApplicationOrder": 17,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:40:40.000Z",
+   "topicsXdr": [
+    "AAAADwAAABR1bmRlcmx5aW5nX2Fzc2V0X3NldA=="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAABB1bmRlcmx5aW5nX2Fzc2V0AAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQ==",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522080,
+   "txHash": "ce12ba420ab3842b19e414a2f02608f0fad0eb849d0b5d370b9b4da767262e84",
+   "eventIndex": 1,
+   "txApplicationOrder": 17,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:40:40.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAx2ZXJpZmllcl9zZXQ="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAAAh2ZXJpZmllcgAAABIAAAABbZdFa0aczZJfhkL1xo/dPAEjNXnyGjgHfazsDlDrMx0=",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522080,
+   "txHash": "ce12ba420ab3842b19e414a2f02608f0fad0eb849d0b5d370b9b4da767262e84",
+   "eventIndex": 2,
+   "txApplicationOrder": 17,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:40:40.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAthdWRpdG9yX3NldAA="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAAAdhdWRpdG9yAAAAABIAAAABvREi/uLEhghfrnR8jZbwnH2Qf04NSJETw8I42f48U18=",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522080,
+   "txHash": "ce12ba420ab3842b19e414a2f02608f0fad0eb849d0b5d370b9b4da767262e84",
+   "eventIndex": 3,
+   "txApplicationOrder": 17,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:40:40.000Z",
+   "topicsXdr": [
+    "AAAADwAAABRhZGRyZXNzX2FzX2ZpZWxkX3NldA=="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAABBhZGRyZXNzX2FzX2ZpZWxkAAAADQAAACAfhrV7oYaZi7k/jL3MmxSqQhHxQp1z7kuevRw1qR0N9g==",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522080,
+   "txHash": "ce12ba420ab3842b19e414a2f02608f0fad0eb849d0b5d370b9b4da767262e84",
+   "eventIndex": 4,
+   "txApplicationOrder": 17,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:40:40.000Z",
+   "topicsXdr": [
+    "AAAADwAAABljb21wbGlhbmNlX2NvbmZpZ19jaGFuZ2VkAAAA"
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAAA9zYWNfcGFzc3Rocm91Z2gAAAAAAAAAAAA=",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522088,
+   "txHash": "34fd274be7ccd84287de46cdc38dedb70e62c7ceabc89e1f3d1eb6013ce2ee96",
+   "eventIndex": 0,
+   "txApplicationOrder": 9,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:41:20.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAhyZWdpc3Rlcg==",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAAAphdWRpdG9yX2lkAAAAAAADAAAAAA==",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522089,
+   "txHash": "dbb7aa8c961de3aa8ae268adbd987fcbde95fe12c8c422ffdb8d49fbf093b0dd",
+   "eventIndex": 0,
+   "txApplicationOrder": 7,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:41:25.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAhyZWdpc3Rlcg==",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAAAphdWRpdG9yX2lkAAAAAAADAAAAAA==",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522090,
+   "txHash": "2d2b7bf3c0ee1f5ec35ae357052c1125fdd53de94580f0c5d7b086077cc319a5",
+   "eventIndex": 1,
+   "txApplicationOrder": 4,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:41:30.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAdkZXBvc2l0AA==",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4=",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAX14QA",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522091,
+   "txHash": "3c44e1baabcaea85ba5e2e7b3367630c50711cc7b86f4adb41787ea94db5997c",
+   "eventIndex": 0,
+   "txApplicationOrder": 9,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:41:35.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAVtZXJnZQAAAA==",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAAA",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522092,
+   "txHash": "be2e4c2386ac4764d59f04b7924c7f08db70cbb661b43d06a4c0480b86557932",
+   "eventIndex": 1,
+   "txApplicationOrder": 12,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:41:40.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAdkZXBvc2l0AA==",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY=",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAABAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAF9eEA",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522094,
+   "txHash": "6663997e4cf1ca715b012e8999373d103b4028e3b0a83577a72329354765db0b",
+   "eventIndex": 0,
+   "txApplicationOrder": 8,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:41:50.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAh0cmFuc2Zlcg==",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4=",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAAJAAAADwAAAAdiX3RpbGRlAAAAAA0AAAAgJOGB5XbHkuAPWJVb+ZEyrVI+J9npxJtsAgALCYNcf8gAAAAPAAAADWJfdGlsZGVfYXVkX3MAAAAAAAANAAAAIByKBcb4KiqR5n2L1r1tiOb5rgikGhv1oGl4hl88UXtBAAAADwAAAAlyX2VfcG9pbnQAAAAAAAANAAAAQCJGJ9GcVAdgi1YR0hMjRLtcXsxfmz26EVbM7pOU4q8BFHO5LEYqtwvyqgMjUQXaUYOd4nwO6bt6FlgOAjKqrSwAAAAPAAAADXJfdGlsZGVfYXVkX3IAAAAAAAANAAAAIBst4m+OApuxh6LCv6zOGN2Wyap7O89TjWKIj5mlRmyTAAAADwAAAA1yX3RpbGRlX2F1ZF9zAAAAAAAADQAAACAKaryDqoYuZb/VylPHCLfEwpMBBBtITgSbx5s4qU6vwgAAAA8AAAAFc2lnbWEAAAAAAAANAAAAIBGJBHac2foLNfq7A17qovjCZFU20WkL1xOxwyBahApuAAAADwAAAAd2X3RpbGRlAAAAAA0AAAAgD36X6UkfjSagC0HKOrElrDXj5yjHhgI6FoBikITxyPoAAAAPAAAADXZfdGlsZGVfYXVkX3IAAAAAAAANAAAAIAsMHJDuiH2vsEU70agfNtfbCAMXwdyBvAwAhzdXplZrAAAADwAAAA12X3RpbGRlX2F1ZF9zAAAAAAAADQAAACAQWSZntDGOwARGRV1ZNwMx3hOGp9xvtwbBnvtZbLFlSg==",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522095,
+   "txHash": "53ab9ddb4a0cd0fa5afaf31258831bfe2d9222b604431e3b864a229b85ab6147",
+   "eventIndex": 0,
+   "txApplicationOrder": 10,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:41:55.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAVtZXJnZQAAAA==",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAAA",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522096,
+   "txHash": "71758b352221b32cadbcf99aa5f2fe1bbcef50c09a130453816eeb10c5131976",
+   "eventIndex": 0,
+   "txApplicationOrder": 11,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:42:00.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAh0cmFuc2Zlcg==",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY=",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAAJAAAADwAAAAdiX3RpbGRlAAAAAA0AAAAgBudWbivHL3fCdeqV245aeT3fMEGTHjsXWkuCS7ZlZRYAAAAPAAAADWJfdGlsZGVfYXVkX3MAAAAAAAANAAAAIAb5EN5moHZ8ZK4KMa9DrnlVAKtXGB/SE6rTgp8iVI4TAAAADwAAAAlyX2VfcG9pbnQAAAAAAAANAAAAQBH8aafGVSqZPHnyyTKT2V/RI/UL4bKAefk7kQpb5UHoFyQ/zTns8UtHaE05zD8wRMUYnpwMz55htVUfVqYvs+kAAAAPAAAADXJfdGlsZGVfYXVkX3IAAAAAAAANAAAAIADnNgf4nVzDSzz8br+rA0RVBVVoofoeaG+0LCnzg3TYAAAADwAAAA1yX3RpbGRlX2F1ZF9zAAAAAAAADQAAACAqklua3n6DcGaJnSCv56ePmqJY0sMGeh6lz7lEc1rbVAAAAA8AAAAFc2lnbWEAAAAAAAANAAAAIAPJHPDR+H5PyeK9QG9pl8W4OjOTCcZcrvRWzvWOavAWAAAADwAAAAd2X3RpbGRlAAAAAA0AAAAgHsgGtihs2VBEvC3w3aI3ojNSRjsAks5cTFmuSRg5xy8AAAAPAAAADXZfdGlsZGVfYXVkX3IAAAAAAAANAAAAIA+IuXTDGEicRzmmuDv3Hd1oG6axbPQnzU7LzNpZQjeHAAAADwAAAA12X3RpbGRlX2F1ZF9zAAAAAAAADQAAACAtMZsE2VLlfPlZykCcZIJETbJYjnK6rv5GLAzFBJ0Myw==",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522098,
+   "txHash": "cc1f416a97f84735f499c2c9d044b152243abd7346ea9f5d06e070a2717e2679",
+   "eventIndex": 1,
+   "txApplicationOrder": 11,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:42:10.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAh3aXRoZHJhdw==",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY=",
+    "AAAAEgAAAAAAAAAAfue5u96XlPbdPa22G2ECAYCHgWlcGmGxRP4rULCE/wY="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAAGAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAdiX3RpbGRlAAAAAA0AAAAgJr3hAg4SQTvEkxoLpHFybpkr2HV3WEue22RtihwH7j0AAAAPAAAADWJfdGlsZGVfYXVkX3MAAAAAAAANAAAAIBbLzESnIbssrHY58MPwyZn5OZmeOt/DjBKodTWglUT8AAAADwAAAAlyX2VfcG9pbnQAAAAAAAANAAAAQCI2QyWfvPwcV8kWK6Do2BfJFPqdUhnQm5hcJZbHyeNNA/oyGioUV1bCtouteg9Y2ngEEgqg5afL9joqWd9s5EwAAAAPAAAADXJfdGlsZGVfYXVkX3MAAAAAAAANAAAAIAZY2I9nAKwDUOAguav+H/qivURNm5PAxKENLrp5SZBOAAAADwAAAAVzaWdtYQAAAAAAAA0AAAAgEPnGm/0vKL3mNgXqUZ3/o8VlfNfBFZhMXKy4t7alUwM=",
+   "source": "rpc"
+  },
+  {
+   "ledger": 5522100,
+   "txHash": "eba358088f5d17c8c93ddebed5ba21992142410204cefc1fb6022543e4896c8b",
+   "eventIndex": 1,
+   "txApplicationOrder": 11,
+   "contractId": "CCEBMJKQ5LQP6JNSCSLCFESXZFQYF5ZQNDXCESLKYC5RMUZGOYWVJGLK",
+   "ledgerCloseTime": "2026-11-02T15:42:20.000Z",
+   "topicsXdr": [
+    "AAAADwAAAAh3aXRoZHJhdw==",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4=",
+    "AAAAEgAAAAAAAAAA7eI8apHtnJXAbhXsfzlLuwbXwG0qxBFI1IljRMSxPe4="
+   ],
+   "dataXdr": "AAAAEQAAAAEAAAAGAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAF9eEAAAAADwAAAAdiX3RpbGRlAAAAAA0AAAAgEqLXLQR8ajpjr7o3sYp8aoFz6y1pKTxCjFslRflcDOsAAAAPAAAADWJfdGlsZGVfYXVkX3MAAAAAAAANAAAAIAFd1nnMzClwuk7z2qi5YARJ0SslrW1mBQINwXqtFCxEAAAADwAAAAlyX2VfcG9pbnQAAAAAAAANAAAAQAMAC/TIC8vY2ib3YmrMkl9gHe3dzgQm5mFCyir6P0yNB6Xe+oWcbkZIiTc9r/E7Jhdpr9JjIG76PL9F6uAQSvsAAAAPAAAADXJfdGlsZGVfYXVkX3MAAAAAAAANAAAAIBT8YN8HVOX8m0itWQr1goNMtQFmrURzChHP3xBLYEcpAAAADwAAAAVzaWdtYQAAAAAAAA0AAAAgLgF9emi9DcFbIGIY7ekm/nZyhiBCrjfd+bVIcFUc5XQ=",
+   "source": "rpc"
+  }
+ ]
+}

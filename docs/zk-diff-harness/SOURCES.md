@@ -1,6 +1,6 @@
 # zk-diff-harness: SOURCES
 
-Trust tags: [P] primary read or measured on the stated date, [S] secondary, [V] vendor, [I] inference, [E] estimate, [U] unverified. Discovery notes live in `/home/ezedikeevan/Desktop/blockchain/stellar/zero-to-one-discovery/notes/` (research output, not truth).
+Trust tags: [P] primary read or measured on the stated date, [S] secondary, [V] vendor, [I] inference, [E] estimate, [U] unverified. Discovery notes live in `zero-to-one-discovery/notes/` (research output, not truth).
 
 ## Discovery notes (read in full or in the parts cited)
 | Note | Used for |

@@ -1,0 +1,126 @@
+{
+  "schema": "cvw-oz-vector-manifest/1",
+  "captured_on": "2026-10-31",
+  "purpose": "REFERENCE ONLY. These are the cross-language primitive vectors OZ publishes; the files are NOT copied into this repo. scripts/verify-oz-vectors.ts downloads them into .cache/ (git-ignored) and checks the SHA-256 below. Conformance of a CryptoBackend against them is ticket CV-005.",
+  "upstream": {
+    "repo": "https://github.com/OpenZeppelin/stellar-contracts",
+    "tag": "v0.8.0",
+    "commit": "ddc327eb92d63709436da3a8455f641c2d5476c5",
+    "path": "packages/confidential/circuits/lib/testdata",
+    "licence": "MIT",
+    "readme": "packages/confidential/circuits/lib/testdata/README.md"
+  },
+  "count": 18,
+  "count_note": "18 JSON files at v0.8.0. The programme brief and discovery notes say 17: that is aguilar1x/stellar-confidential-token-sdk's snapshot (17 files; 4 values differ from v0.8.0, 1 file is absent upstream, 2 upstream files are missing).",
+  "files": [
+    {
+      "name": "address_to_field.json",
+      "sha256": "25fac693fb7b3c6facf3cf08fd3776533e05e3f6d5174305a1aa50eac33bc17b",
+      "bytes": 1470
+    },
+    {
+      "name": "commit.json",
+      "sha256": "49406ea32e6c5e87a999d9018ab4b04d43fbb9f1b0b194f7b44fdf752ea4b7f9",
+      "bytes": 412
+    },
+    {
+      "name": "derive_allow_r.json",
+      "sha256": "289b26631ea727781b5207ea0056847726549af63946b155912afc7859ecf76e",
+      "bytes": 479
+    },
+    {
+      "name": "derive_spend_r.json",
+      "sha256": "f82837fe03a85b8a200ae6fbeef94e511306eaad86ffca0c4162b0b2181d27dc",
+      "bytes": 475
+    },
+    {
+      "name": "derive_transfer_blind.json",
+      "sha256": "ace7267d914859797902169803ba6044cdb627250de13d9a814c8d04626e5db2",
+      "bytes": 394
+    },
+    {
+      "name": "dvk_from_vk_op.json",
+      "sha256": "e82cab231415934c5422232b1989e0eae9a901240195c4a73fb7238f06c72390",
+      "bytes": 405
+    },
+    {
+      "name": "ecdh.json",
+      "sha256": "f0356ce532b16c6ef646a5e601e5ba5f18ed20ce6001f6fe1cd3dc54729b17c8",
+      "bytes": 474
+    },
+    {
+      "name": "encrypt_allowance.json",
+      "sha256": "df4a07984cbed89c56ab24a1509e36c59036f3c2fdac49899e3106cd0cdfc45c",
+      "bytes": 476
+    },
+    {
+      "name": "encrypt_amount.json",
+      "sha256": "0d73ce4b3b56fc5481281eb83db952ea73ebe359f80f9148988b1b2555828f4f",
+      "bytes": 393
+    },
+    {
+      "name": "encrypt_balance.json",
+      "sha256": "3f10688145328615fc74494f8bcd7dea0e9d52f78bade854fae231ba9b2b4042",
+      "bytes": 486
+    },
+    {
+      "name": "encrypt_esc_allow_r_auditor.json",
+      "sha256": "1aace7f7100c86a18b6c45d88e4751f8994df8bf6fdcf068a182f99aecf26e27",
+      "bytes": 1020
+    },
+    {
+      "name": "encrypt_esc_dvk.json",
+      "sha256": "54dc3d93ac9ad22c9f5570e2215e35d88b490befafa731c0f08837b9beec7e34",
+      "bytes": 496
+    },
+    {
+      "name": "poseidon_with_domain.json",
+      "sha256": "4fd5e5df274f4aa3c0f5e7d419dbb358a48e1f2858fe5af93fb163181db33b05",
+      "bytes": 523
+    },
+    {
+      "name": "pvk_from_vk.json",
+      "sha256": "249561ca07073dbaef359ae3af91d646d8e537b5c0833a693aa52e1be067e2f5",
+      "bytes": 499
+    },
+    {
+      "name": "scalar_mul.json",
+      "sha256": "df403c654a4bead8cf9cf522b768a084fe8bc9c1753f1dcc4abae1e8e0426ff6",
+      "bytes": 506
+    },
+    {
+      "name": "sponge_squeeze_2.json",
+      "sha256": "8fb9138696ed7250281044432d2d6c478ea45331441ae9dc21ef484369ae224d",
+      "bytes": 1266
+    },
+    {
+      "name": "sponge_squeeze_3.json",
+      "sha256": "2ff2872e518fa7e0e0dc999e6842e1bc8d2828de7a76c19658675e52b4ff21b6",
+      "bytes": 1385
+    },
+    {
+      "name": "vk_from_sk.json",
+      "sha256": "358afe0891799faaabdd90ce1ca2fa05a5b4c5a4592f2fe3e2c49d3978dfe76c",
+      "bytes": 382
+    }
+  ],
+  "cross_checks": {
+    "brozorec/stellar-confidential-token-sdk@aad17069714713bcb36fa376d0f2a87743e8e2a7": "test/fixtures/*.json: 18 files, git blob SHAs identical to upstream v0.8.0 (compared 2026-10-31 via the git trees API)",
+    "aguilar1x/stellar-confidential-token-sdk@45178c4fd96d37729f6d68063e587b1673d22b4d": {
+      "differs_from_oz": [
+        "derive_spend_r.json",
+        "encrypt_balance.json",
+        "sponge_squeeze_2.json",
+        "vk_from_sk.json"
+      ],
+      "only_in_aguilar1x": [
+        "encrypt_auditor_sender_balance.json"
+      ],
+      "missing_in_aguilar1x": [
+        "encrypt_esc_allow_r_auditor.json",
+        "sponge_squeeze_3.json"
+      ]
+    }
+  },
+  "shared_inputs_hint": "README.md of the directory: sk=0xdead, addr_f=0xbeef, sigma=0x01, sigma_a=0x02, op_i=0xabcd, v=1000, r=42, v_transfer=100, v_a=500, r_e=0xfeedface, s=0x12345"
+}

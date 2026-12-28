@@ -21,6 +21,7 @@ adapters/*/target/
 !.env.example
 *.secret
 *.key
+*.vk
 .demo-keys/
 
 # Market and engineering research: private until the user decides to publish

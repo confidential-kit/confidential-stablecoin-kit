@@ -1,0 +1,33 @@
+{
+  "name": "@sik/confidential-viewer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DEMO-ONLY, TESTNET-ONLY. Local-first holder-side viewer, books export and selective-disclosure packager for OpenZeppelin stellar-confidential tokens. Gate G-ZK: on-chain proofs are not zero-knowledge until a ZK verifier is merged and audited.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "cvw": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "cli": "node src/cli.ts",
+    "check": "pnpm run typecheck && pnpm run test",
+    "fixtures:verify": "node scripts/verify-oz-vectors.ts",
+    "fixtures:manifest": "node scripts/build-oz-vector-manifest.ts",
+    "demo:data": "node scripts/demo-data.ts",
+    "fixtures:capture": "node scripts/capture-testnet-events.ts",
+    "fixtures:check": "node scripts/capture-testnet-events.ts --check"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "@stellar/stellar-sdk": "17.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2"
+  }
+}

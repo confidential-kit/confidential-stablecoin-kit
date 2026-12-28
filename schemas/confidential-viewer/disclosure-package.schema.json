@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/sik/confidential-viewer/disclosure-package.schema.json",
+  "title": "cvw-disclosure-package/1",
+  "description": "Self-contained statement for one recipient. Contains no key material, no viewing key and no blinding factor. See SPEC.md section 11.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "banner", "network", "contractId", "generatedAt", "toolVersion", "holder", "asset", "request", "scope", "coverage", "statements", "claims", "limitations", "integrity"],
+  "properties": {
+    "schema": { "const": "cvw-disclosure-package/1" },
+    "banner": { "type": "string", "pattern": "G-ZK" },
+    "network": { "const": "testnet" },
+    "contractId": { "type": "string" },
+    "generatedAt": { "type": "string" },
+    "toolVersion": { "type": "string" },
+    "holder": { "type": "string" },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbol", "decimals", "underlying"],
+      "properties": { "symbol": { "type": "string" }, "decimals": { "type": "integer", "minimum": 0 }, "underlying": { "type": ["string", "null"] } }
+    },
+    "request": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["schema", "banner", "pR", "nu", "createdAt", "label"],
+      "properties": {
+        "schema": { "const": "cvw-disclosure-request/1" },
+        "banner": { "type": "string" },
+        "pR": { "$ref": "#/$defs/point" },
+        "nu": { "type": "string", "pattern": "^[0-9a-f]{1,64}$" },
+        "createdAt": { "type": "string" },
+        "label": { "type": "string" }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["period", "counterparties", "kinds", "includeBalance"],
+      "properties": {
+        "period": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fromLedger", "toLedger", "fromTime", "toTime"],
+          "properties": { "fromLedger": { "type": "integer" }, "toLedger": { "type": "integer" }, "fromTime": { "type": "string" }, "toTime": { "type": "string" } }
+        },
+        "counterparties": { "type": ["array", "null"], "items": { "type": "string" } },
+        "kinds": { "type": "array", "items": { "enum": ["transfer", "spender_transfer", "deposit", "withdraw", "clawback"] } },
+        "includeBalance": { "type": "boolean" }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["range", "complete"],
+      "properties": { "range": { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "integer" }, "to": { "type": "integer" } } }, "complete": { "type": "boolean" } }
+    },
+    "statements": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publicIn", "publicOut", "zkStatements", "unknownAmountEvents"],
+      "properties": { "publicIn": { "type": "string" }, "publicOut": { "type": "string" }, "zkStatements": { "type": "integer" }, "unknownAmountEvents": { "type": "integer" } }
+    },
+    "limitations": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "canonicalisation"],
+      "properties": { "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "canonicalisation": { "const": "cvw-canonical-json/1" } }
+    }
+  },
+  "$defs": {
+    "point": { "type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": { "x": { "type": "string" }, "y": { "type": "string" } } },
+    "eventId": { "type": "object", "additionalProperties": false, "required": ["ledger", "txHash", "eventIndex"], "properties": { "ledger": { "type": "integer" }, "txHash": { "type": "string" }, "eventIndex": { "type": "integer" } } },
+    "statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "counterparty", "direction", "amount", "provenBy", "bundle", "text"],
+      "properties": {
+        "id": { "$ref": "#/$defs/eventId" },
+        "kind": { "type": "string" },
+        "counterparty": { "type": ["string", "null"] },
+        "direction": { "enum": ["in", "out"] },
+        "amount": { "type": ["string", "null"] },
+        "provenBy": { "enum": ["chain_public", "zk_disclosure"] },
+        "bundle": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["circuitId", "refE", "proofHex", "rDisc", "vTildeDisc", "vkSha256"],
+              "properties": {
+                "circuitId": { "enum": ["disclose_recipient", "disclose_sender"] },
+                "refE": { "$ref": "#/$defs/eventId" },
+                "proofHex": { "type": "string" },
+                "rDisc": { "$ref": "#/$defs/point" },
+                "vTildeDisc": { "type": "string" },
+                "vkSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              }
+            }
+          ]
+        },
+        "text": { "type": "string" }
+      },
+      "allOf": [
+        { "if": { "properties": { "provenBy": { "const": "zk_disclosure" } } }, "then": { "properties": { "amount": { "type": "null" }, "bundle": { "type": "object" } } } },
+        { "if": { "properties": { "provenBy": { "const": "chain_public" } } }, "then": { "properties": { "amount": { "type": "string" }, "bundle": { "type": "null" } } } }
+      ]
+    }
+  }
+}

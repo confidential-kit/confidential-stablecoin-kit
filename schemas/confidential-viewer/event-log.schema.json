@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/sik/confidential-viewer/event-log.schema.json",
+  "title": "cvw-event-log/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "banner", "network", "contractId", "account", "sources", "coverage", "events"],
+  "properties": {
+    "schema": { "const": "cvw-event-log/1" },
+    "banner": { "type": "string", "pattern": "G-ZK" },
+    "network": { "const": "testnet" },
+    "contractId": { "type": "string", "pattern": "^C[A-Z2-7]{55}$" },
+    "account": { "type": ["string", "null"], "pattern": "^[GC][A-Z2-7]{55}$" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "url", "fetchedAt"],
+        "properties": {
+          "kind": { "enum": ["rpc", "lake", "indexer", "file"] },
+          "url": { "type": ["string", "null"] },
+          "fetchedAt": { "type": "string" }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested", "served", "gaps", "complete", "rpcOldestLedger", "indexerIngestedThrough", "seam"],
+      "properties": {
+        "requested": { "$ref": "#/$defs/range" },
+        "served": { "type": "array", "items": { "$ref": "#/$defs/range" } },
+        "gaps": { "type": "array", "items": { "$ref": "#/$defs/range" } },
+        "complete": { "type": "boolean" },
+        "rpcOldestLedger": { "type": ["integer", "null"] },
+        "indexerIngestedThrough": { "type": ["integer", "null"] },
+        "seam": { "type": ["integer", "null"] }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "Sorted by (ledger, txApplicationOrder, eventIndex); no duplicate (ledger, txHash, eventIndex).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ledger", "txHash", "eventIndex", "txApplicationOrder", "contractId", "ledgerCloseTime", "topicsXdr", "dataXdr", "source"],
+        "properties": {
+          "ledger": { "type": "integer", "minimum": 1 },
+          "txHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "eventIndex": { "type": "integer", "minimum": 0 },
+          "txApplicationOrder": { "type": ["integer", "null"], "minimum": 0 },
+          "contractId": { "type": "string" },
+          "ledgerCloseTime": { "type": "string" },
+          "topicsXdr": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "dataXdr": { "type": "string" },
+          "source": { "enum": ["rpc", "lake", "indexer", "file"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": { "from": { "type": "integer", "minimum": 1 }, "to": { "type": "integer", "minimum": 1 } }
+    }
+  }
+}

@@ -1,21 +1,30 @@
 # Confidential Stablecoin Kit
 
-**Confidential stablecoin payments on Stellar, with the evidence to trust them.**
+**Stablecoin payments on Stellar where the public cannot read the amount, and the payer chooses which auditor can open each payment.**
+
+Pay a supplier in stablecoins and everyone can see how much: competitors, other suppliers, staff. Businesses still have to show payments to auditors. The usual choices are to show everyone everything, or to give one auditor a key to everything.
+
+With this kit, the payer names an auditor on a payment, or none. That auditor can open that payment, and not the ones that do not name them.
+
+![The page after an auditor loads their key: 1 of 3 payments opened. The payment that names this auditor shows 75.25 DUSD; the other two stay encrypted.](docs/images/open-as-auditor.png)
+
+*A run on Stellar testnet. This auditor was named on one payment of three, so one amount opens.*
 
 > [!IMPORTANT]
 > **DEMO-ONLY. TESTNET-ONLY. Unaudited. Do not hold value.** Nothing here is deployed to Stellar mainnet.
 > The engine hides amounts from the public; the issuer sees every amount; it is not zero-knowledge.
 > OpenZeppelin's `stellar-confidential` token encrypts amounts from the public and is not zero-knowledge until a ZK verifier is merged, released and audited (audit finding CR-03).
 
-The kit is being assembled from three tools that were built separately:
+**Try it:** `pnpm demo`. It makes a fresh run on testnet and opens a page where you can send payments, allow or remove an auditor, and see the contract refuse. [What you need first](#requirements) · [What the demo does](#demo) · [Limits](#limits)
 
-| Tool | What it gives you | Language | Status (2026-12-27) |
-|---|---|---|---|
-| **confidential-engine** | An issuer-attested confidential stablecoin wrapper for Soroban: the public cannot read transfer amounts, the issuer checks and co-signs every transfer, and the chain refuses bad transfers | Rust | In the kit. Testnet runs 2026-11-08 and, with the payer-chosen auditor, 2026-12-27 |
-| **confidential-viewer** | For holders and their accountants: read a confidential token's history, keep unknown amounts unknown, export books, and build disclosure packages an auditor can check (public amounts only so far) | TypeScript | Moved in 2026-12-27 (M5). Decryption with a viewing key not built yet |
-| **zk-diff-harness** | Independent test evidence on the zero-knowledge verifiers that OpenZeppelin's token needs: what each accepts, rejects or crashes on, and what it costs | Rust | Moving in (M2). Its earlier result is being re-run after a forgery was published against one pinned verifier (M3) |
+| Who | What they can read |
+|---|---|
+| The public | who paid whom, when, and which auditor is named; not the amount |
+| The payer and the receiver | the amounts of their own payments |
+| The auditor named on a payment | the amount of that payment |
+| The issuer | every amount |
 
-Plan: [MILESTONES.md](MILESTONES.md). Crypto rules: [docs/CRYPTO-RULES.md](docs/CRYPTO-RULES.md). Layout: [MIGRATION.md](MIGRATION.md) and [ADR-0001](docs/adr/ADR-0001-monorepo.md). Security reports: [SECURITY.md](SECURITY.md).
+Money going in and out of the contract is public. The issuer can also approve payments with a [quantum-resistant signature (ML-DSA)](#demo); the amounts are not quantum-resistant.
 
 ## Requirements
 
@@ -72,6 +81,20 @@ What this means for users:
 - Tokens that take a fee on each transfer are refused.
 
 Testnet only: holding a real stablecoin would first need an outside audit and legal advice.
+
+## What is in the kit
+
+Three tools that were built separately, now in one repository:
+
+| Tool | What it gives you | Language | Status (2026-12-28) |
+|---|---|---|---|
+| **confidential-engine** | The contract, proofs and client behind the demo: the issuer checks and co-signs every transfer, and the chain refuses bad transfers | Rust | Runs on testnet: 2026-11-08, with the payer-chosen auditor 2026-12-27, with ML-DSA approval 2026-12-28 |
+| **confidential-viewer** | A command line tool for holders and their accountants: read a confidential token's history, keep unknown amounts unknown, export books, and build disclosure packages an auditor can check | TypeScript | Works with public amounts only. It cannot decrypt with a viewing key yet; the web page can, for this kit's own payments |
+| **zk-diff-harness** | Independent test evidence on the zero-knowledge verifiers that OpenZeppelin's token needs: what each accepts, rejects or crashes on, and what it costs | Rust | Being repaired. Its earlier result is being re-run after a forgery was published against one pinned verifier |
+
+This kit's contract is its own; it is not OpenZeppelin's `stellar-confidential` token.
+
+Plan: [MILESTONES.md](MILESTONES.md). Crypto rules: [docs/CRYPTO-RULES.md](docs/CRYPTO-RULES.md). Layout: [MIGRATION.md](MIGRATION.md) and [ADR-0001](docs/adr/ADR-0001-monorepo.md). Security reports: [SECURITY.md](SECURITY.md).
 
 ## Check
 

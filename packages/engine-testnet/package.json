@@ -2,7 +2,7 @@
   "name": "@sik/engine-testnet",
   "private": true,
   "version": "0.0.0",
-  "description": "DEMO-ONLY. Testnet runner for confidential-engine stage 1. Throwaway keys generated at runtime, never written. Amounts are encrypted from the public; visible to the issuer; not zero-knowledge.",
+  "description": "DEMO-ONLY. Testnet runner for confidential-engine stage 1. Throwaway keys generated at runtime and discarded; only --demo-keys writes the two auditor keys. Amounts are encrypted from the public; visible to the issuer; not zero-knowledge.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": { "node": ">=22.18" },

@@ -3,20 +3,30 @@
 //
 // What it does, on Stellar TESTNET only (G-VALUE: no mainnet; the passphrase is asserted):
 //   1. generates throwaway Stellar keypairs and encryption keys in memory (G-SECRETS: never
-//      written, never logged), funds them with friendbot;
+//      logged, and never written except the two auditor keys when --demo-keys asks for them),
+//      funds them with friendbot;
 //   2. issues a demo asset DUSD, deploys its SAC, uploads and deploys the wrapper contract;
 //   3. registers Alice and Bob (key proof of knowledge + issuer co-signature), wraps, merges,
 //      runs two confidential transfers (issuer re-verifies, decrypts, checks, then co-signs),
 //      merges Bob, unwraps;
-//   4. submits four transactions the chain must reject (no issuer co-signature, a proof byte
-//      flipped after signing, a replayed payload, an unregistered sender);
-//   5. records hashes, ledgers, fees, simulated CPU, events, and final account entries to
-//      fixtures/confidential-engine/testnet-run/run-<date>.json. Amounts decrypted during the run are recorded with the
-//      party that decrypted them; the keys are discarded when the process exits.
+//   4. payer-chosen auditor (interface version 2, SPEC.md section 14): two auditors register,
+//      Alice grants, pays naming auditor 1, revokes; auditor 1 opens the payment from the contract
+//      event, auditor 2 cannot;
+//   5. submits eight transactions the chain must reject (no issuer co-signature, a proof bit
+//      flipped after signing, a replayed payload, an unregistered sender, an auditor without a
+//      grant, a proof taken from another payload (made for another auditor's key), an auditor swapped
+//      after signing, a revoked auditor) and checks the error code of each;
+//   6. records hashes, ledgers, fees, CPU, events, and final account entries to
+//      fixtures/confidential-engine/testnet-run-v2/run-<UTC date and time>.json and latest.json.
+//      Amounts decrypted during the run are recorded with the party that decrypted them; the keys
+//      are discarded when the process exits. (testnet-run/ is the version 1 recording: never written.)
 //
 // Amounts are encrypted from the public; visible to the issuer; not zero-knowledge (G-ZK).
 //
 // Usage: (pnpm install at the repo root; cd packages/engine-testnet && node run.ts)  [needs ../../target/debug/ce and the wasm]
+//   --out <file>        write the run there and leave the committed recording alone
+//   --demo-keys <dir>   also write the two auditor encryption keys (never a Stellar, issuer or
+//                       holder key) for the web page; needs --out. Without it every key is discarded.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,6 +49,9 @@ import {
   xdr,
   type Transaction,
 } from '@stellar/stellar-sdk';
+import { parseOptions, writeDemoKeys } from './options.ts';
+import { approveUnwrap, checkAuthEntry, issuerCall, type ExpectedCall } from './auth-check.ts';
+import { retrying, withRetry } from './net.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -53,9 +66,13 @@ if (PASSPHRASE !== 'Test SDF Network ; September 2015') throw new Error('testnet
 const RPC_HOST = new URL(RPC_URL).hostname;
 if (!/(^|[.-])testnet([.-]|$)/i.test(RPC_HOST) && !['localhost', '127.0.0.1'].includes(RPC_HOST)) throw new Error(`refusing an RPC host that is not a testnet host: ${RPC_HOST} (G-VALUE)`);
 
-const server = new rpc.Server(RPC_URL);
+const OPTIONS = parseOptions(process.argv.slice(2), ROOT);
+
+const server = retrying(new rpc.Server(RPC_URL));
 const NETWORK_ID = createHash('sha256').update(PASSPHRASE).digest('hex');
 const DEC = 10_000_000n; // DUSD has 7 decimals (classic asset)
+const INTERFACE_VERSION = 2;
+const MAX_AUDITED_CPU = 400_000_000;
 
 // ------------------------------------------------------------------ helpers
 
@@ -70,7 +87,7 @@ function ce(op: string, req: Json): Json {
   } catch {
     throw new Error(`ce ${op}: unparseable output (status ${r.status}) ${r.stderr}`);
   }
-  if (r.status !== 0 || 'error' in parsed) throw new Error(`ce ${op}: ${String(parsed.error)}`);
+  if (r.status !== 0 || parsed.error) throw new Error(`ce ${op}: ${String(parsed.error)}`);
   return parsed;
 }
 
@@ -90,6 +107,8 @@ function struct(fields: Record<string, xdr.ScVal>): xdr.ScVal {
     keys.map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: fields[k]! })),
   );
 }
+const hex = (b: unknown): string => Buffer.from(b as Uint8Array).toString('hex');
+const addr = (a: string) => new Address(a).toScVal();
 const fmt = (stroops: bigint): string => {
   const neg = stroops < 0n;
   const s = (neg ? -stroops : stroops).toString().padStart(8, '0');
@@ -98,9 +117,11 @@ const fmt = (stroops: bigint): string => {
 
 async function friendbot(pub: string): Promise<void> {
   for (let i = 0; i < 4; i++) {
-    const r = await fetch(`${FRIENDBOT}?addr=${encodeURIComponent(pub)}`);
+    const r = await withRetry(() => fetch(`${FRIENDBOT}?addr=${encodeURIComponent(pub)}`));
     if (r.ok) return;
     await sleep(1500);
+    // A repeat after a dropped answer is refused because the account already has its test XLM.
+    if (await server.getAccount(pub).then(() => true, () => false)) return;
   }
   throw new Error(`friendbot failed for ${pub}`);
 }
@@ -117,6 +138,12 @@ interface TxRecord {
   simulated_read_bytes?: number;
   simulated_write_bytes?: number;
   simulated_min_resource_fee_stroops?: string;
+  tx_size_bytes: number;
+  /** From the RPC's diagnostic events; null when the RPC does not return them. */
+  actual_cpu_instructions: number | null;
+  actual_memory_bytes: number | null;
+  onchain_errors: string[] | null;
+  result_code: string;
   simulation_error?: string;
   expected_rejection?: string;
 }
@@ -130,6 +157,41 @@ async function poll(hash: string): Promise<rpc.Api.GetTransactionResponse> {
     await sleep(1000);
   }
   throw new Error(`timeout waiting for ${hash}`);
+}
+
+/** `Error(Contract, #602)`, `Error(Auth, InvalidAction)`: the form the RPC uses in simulation errors. */
+function errorText(e: xdr.ScError): string {
+  return e.type === 'sceContract' ? `Error(Contract, #${e.contractCode})` : `Error(${e.type.slice(3)}, ${e.code.name.slice(4)})`;
+}
+
+/** What the ledger says about a transaction beyond success or failure. */
+function onChain(r: rpc.Api.GetTransactionResponse): Pick<TxRecord, 'actual_cpu_instructions' | 'actual_memory_bytes' | 'onchain_errors' | 'result_code'> {
+  const diag = 'diagnosticEventsXdr' in r && r.diagnosticEventsXdr?.length ? r.diagnosticEventsXdr : null;
+  const errors = new Set<string>();
+  const metrics: Record<string, number> = {};
+  for (const d of diag ?? []) {
+    const { topics, data } = d.event.body.v0;
+    const [a, b] = topics;
+    if (a?.type !== 'scvSymbol' || !b) continue;
+    const kind = scValToNative(a) as string;
+    if (kind === 'error' && b.type === 'scvError') errors.add(errorText(b.error));
+    if (kind === 'core_metrics') metrics[String(scValToNative(b))] = Number(scValToNative(data));
+  }
+  let result_code = 'unknown';
+  if ('resultXdr' in r) {
+    const res = r.resultXdr.result;
+    result_code = res.type;
+    if (res.type === 'txSuccess' || res.type === 'txFailed') {
+      const op = res.results[0];
+      if (op?.type === 'opInner' && op.tr.type === 'invokeHostFunction') result_code = op.tr.invokeHostFunctionResult.type;
+    }
+  }
+  return {
+    actual_cpu_instructions: metrics.cpu_insn ?? null,
+    actual_memory_bytes: metrics.mem_byte ?? null,
+    onchain_errors: diag ? [...errors] : null,
+    result_code,
+  };
 }
 
 async function submit(tx: Transaction, kp: Keypair[], label: string, extra: Partial<TxRecord> = {}): Promise<TxRecord> {
@@ -148,6 +210,8 @@ async function submit(tx: Transaction, kp: Keypair[], label: string, extra: Part
     ledger: 'ledger' in r ? Number(r.ledger) : 0,
     created_at: 'createdAt' in r ? new Date(Number(r.createdAt) * 1000).toISOString() : '',
     fee_charged_stroops: res ? res.feeCharged.toString() : 'unknown',
+    tx_size_bytes: tx.toEnvelope().toXDR().length,
+    ...onChain(r),
     ...extra,
   };
   txs.push(rec);
@@ -174,14 +238,32 @@ function resources(sim: rpc.Api.SimulateTransactionSuccessResponse) {
   };
 }
 
-/** Simulate, sign the issuer's auth entries (if any), re-simulate with signed auth, submit. */
+/** The issuer's approval of one context hash. */
+interface Cosign {
+  issuer: Keypair;
+  hash: string;
+}
+
+/** Sign the issuer's auth entry, only if it asks for the approved hash, for this contract and function. */
+async function cosignEntry(e: xdr.SorobanAuthorizationEntry, c: Cosign, contract: string, fn: string): Promise<xdr.SorobanAuthorizationEntry> {
+  checkAuthEntry(e, issuerCall(contract, fn, c.hash));
+  const latest = await server.getLatestLedger();
+  return authorizeEntry(e, c.issuer, latest.sequence + 60, PASSPHRASE);
+}
+
+/**
+ * Simulate, sign the issuer's auth entries (if any), re-simulate with signed auth, submit. Every
+ * entry is checked first, also those that the source signs with the transaction itself. `sub`: the
+ * calls that `source` allows below this one.
+ */
 async function invoke(
   source: Keypair,
   contract: string,
   fn: string,
   args: xdr.ScVal[],
   label: string,
-  issuer?: Keypair,
+  cosign?: Cosign,
+  sub: ExpectedCall[] = [],
 ): Promise<{ rec: TxRecord; sim: rpc.Api.SimulateTransactionSuccessResponse; auth: xdr.SorobanAuthorizationEntry[] }> {
   const acct = await server.getAccount(source.publicKey());
   const op0 = Operation.invokeContractFunction({ contract, function: fn, args });
@@ -197,13 +279,17 @@ async function invoke(
     const info = inspectAuthEntry(e);
     if (info.address !== null) {
       const who = info.address;
-      const signer = issuer && who === issuer.publicKey() ? issuer : who === source.publicKey() ? source : null;
-      if (!signer) throw new Error(`${label}: unexpected signer ${who}`);
-      auth.push(await authorizeEntry(e, signer, latest.sequence + 60, PASSPHRASE));
+      if (cosign && who === cosign.issuer.publicKey()) auth.push(await cosignEntry(e, cosign, contract, fn));
+      else if (who === source.publicKey()) {
+        checkAuthEntry(e, { contract, fn, args, sub });
+        auth.push(await authorizeEntry(e, source, latest.sequence + 60, PASSPHRASE));
+      } else throw new Error(`${label}: unexpected signer ${who}`);
     } else {
+      checkAuthEntry(e, { contract, fn, args, sub });
       auth.push(e);
     }
   }
+  if (auth.length === 0) throw new Error(`${label}: the contract asked for no authorisation`); // else assembleTransaction would add unchecked entries
   const acct1 = await server.getAccount(source.publicKey());
   const op1 = Operation.invokeContractFunction({ contract, function: fn, args, auth });
   const tx1 = new TransactionBuilder(acct1, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
@@ -225,7 +311,8 @@ function simError(s: rpc.Api.SimulateTransactionResponse): string {
 /**
  * Submit a transaction the chain is expected to reject, using the footprint and resources of a
  * comparable valid simulation (a failing simulation returns none). First simulates it to record
- * the RPC's error text, then submits it so the rejection is on the ledger.
+ * the RPC's error text, then submits it so the rejection is on the ledger. `expected` starts with
+ * the error code, `Error(...)`: any other outcome, in simulation or on chain, fails the run.
  */
 async function submitRejected(
   source: Keypair,
@@ -246,6 +333,9 @@ async function submitRejected(
     .build();
   const sim = await server.simulateTransaction(probe);
   const simulation_error = rpc.Api.isSimulationSuccess(sim) ? 'simulation unexpectedly succeeded' : simError(sim);
+  const code = /^Error\([^)]+\)/.exec(expected)?.[0];
+  if (!code) throw new Error(`${label}: no error code in "${expected}"`);
+  if (!simulation_error.includes(code)) throw new Error(`${label}: expected ${code}, got: ${simulation_error}`);
   const base = like.transactionData.build();
   const fp = base.resources.footprint;
   const resourceFee = BigInt(like.minResourceFee) * 2n;
@@ -274,6 +364,8 @@ async function submitRejected(
     declared_resource_fee_stroops: resourceFee.toString(),
   });
   if (rec.status !== 'FAILED') throw new Error(`${label}: expected the chain to reject it`);
+  if (rec.result_code !== 'invokeHostFunctionTrapped') throw new Error(`${label}: failed on chain with ${rec.result_code}, not in the contract`);
+  if (rec.onchain_errors && !rec.onchain_errors.includes(code)) throw new Error(`${label}: expected ${code} on chain, got: ${rec.onchain_errors.join(', ')}`);
   return rec;
 }
 
@@ -294,15 +386,18 @@ function sourceAuth(contract: string, fn: string, args: xdr.ScVal[]): xdr.Soroba
   });
 }
 
-function accountKey(contract: string, who: string): xdr.LedgerKey {
+/** Key of a persistent contract entry, e.g. `Account(who)` or `AuditorGrant(account, auditor)`. */
+function dataKey(contract: string, name: string, ...who: string[]): xdr.LedgerKey {
   return xdr.LedgerKey.contractData(
     new xdr.LedgerKeyContractData({
       contract: new Address(contract).toScAddress(),
-      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Account'), new Address(who).toScVal()]),
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(name), ...who.map(addr)]),
       durability: xdr.ContractDataDurability.fromName('persistent'),
     }),
   );
 }
+
+const accountKey = (contract: string, who: string) => dataKey(contract, 'Account', who);
 
 async function accountState(contract: string, who: string): Promise<Json> {
   const r = await server.getLedgerEntries(accountKey(contract, who));
@@ -311,7 +406,6 @@ async function accountState(contract: string, who: string): Promise<Json> {
   const d = e.val;
   if (d.type !== 'contractData') throw new Error('unexpected ledger entry type');
   const v = scValToNative(d.contractData.val) as Record<string, unknown>;
-  const hex = (b: unknown) => Buffer.from(b as Uint8Array).toString('hex');
   return {
     ledger_key_xdr: accountKey(contract, who).toXDR('base64'),
     entry_data_xdr: d.toXDR('base64'),
@@ -338,6 +432,25 @@ async function view(source: string, contract: string, fn: string, args: xdr.ScVa
   return scValToNative(sim.result.retval);
 }
 
+/** The `ConfidentialTransfer` event of a transaction, read back from the RPC. */
+async function transferEvent(contract: string, rec: TxRecord): Promise<{ ciphertexts: string; auditor: unknown; auditor_epoch: unknown }> {
+  let why = 'not returned';
+  for (let i = 0; i < 20; i++) {
+    try {
+      const { events } = await server.getEvents({ startLedger: rec.ledger, filters: [{ type: 'contract', contractIds: [contract] }], limit: 100 });
+      const e = events.find((x) => x.txHash === rec.hash && scValToNative(x.topic[0]!) === 'confidential_transfer');
+      if (e) {
+        const v = scValToNative(e.value) as Record<string, unknown>;
+        return { ciphertexts: hex(v.ciphertexts), auditor: v.auditor, auditor_epoch: v.auditor_epoch };
+      }
+    } catch (e) {
+      why = e instanceof Error ? e.message : JSON.stringify(e); // an RPC node may lag behind the ledger
+    }
+    await sleep(1500);
+  }
+  throw new Error(`no transfer event for ${rec.hash}: ${why}`);
+}
+
 // ------------------------------------------------------------------ run
 
 async function main(): Promise<void> {
@@ -353,12 +466,16 @@ async function main(): Promise<void> {
   const alice = Keypair.random();
   const bob = Keypair.random();
   const mallory = Keypair.random();
+  const auditor1 = Keypair.random();
+  const auditor2 = Keypair.random();
   console.log('funding throwaway accounts with friendbot');
-  for (const k of [issuer, admin, alice, bob, mallory]) await friendbot(k.publicKey());
+  for (const k of [issuer, admin, alice, bob, mallory, auditor1, auditor2]) await friendbot(k.publicKey());
 
   const issuerEnc = ce('keygen', { kind: 'issuer' });
   const aliceEnc = ce('keygen', { kind: 'holder' });
   const bobEnc = ce('keygen', { kind: 'holder' });
+  const auditor1Enc = ce('keygen', { kind: 'auditor' });
+  const auditor2Enc = ce('keygen', { kind: 'auditor' });
 
   // Demo asset DUSD, issued by the issuer account; SAC deployed.
   const dusd = new Asset('DUSD', issuer.publicKey());
@@ -443,6 +560,8 @@ async function main(): Promise<void> {
     await submit(rpc.assembleTransaction(tx0, sim).build(), [admin], 'deploy wrapper (constructor)', resources(sim));
   }
   console.log(`wrapper contract ${contract}`);
+  const interfaceVersion = await view(admin.publicKey(), contract, 'version');
+  if (interfaceVersion !== INTERFACE_VERSION) throw new Error(`the contract has interface version ${String(interfaceVersion)}, expected ${INTERFACE_VERSION}: rebuild the wasm`);
   const C = addrXdrHex(contract);
   const baseCtx = { contract: C, network: NETWORK_ID, issuer_epoch: 1, auditor_epoch: 0, range_mode: 0 };
 
@@ -464,7 +583,7 @@ async function main(): Promise<void> {
       'register_key',
       [new Address(kp.publicKey()).toScVal(), bytesVal(str(r.key)), bytesVal(str(r.pok))],
       `${name} register_key (PoK + issuer co-signature)`,
-      issuer,
+      { issuer, hash: str(r.context_hash) },
     );
     regs[name] = { key: r.key, context_hash: r.context_hash, tx: rec.hash };
     issuerLog.push({ step: `register ${name}`, decision: 'approved', context_hash: r.context_hash, tx: rec.hash, note: 'registered-wallets-only policy' });
@@ -478,6 +597,8 @@ async function main(): Promise<void> {
     'wrap',
     [new Address(alice.publicKey()).toScVal(), new Address(alice.publicKey()).toScVal(), i128(wrapAmt)],
     'alice wrap 1,000 DUSD (public amount)',
+    undefined,
+    [{ contract: sac, fn: 'transfer', args: [addr(alice.publicKey()), addr(contract), i128(wrapAmt)] }], // the token pull inside wrap
   );
   shadow.alice! += wrapAmt;
   await invoke(alice, contract, 'merge', [new Address(alice.publicKey()).toScVal(), xdr.ScVal.scvBytes(Buffer.alloc(0))], 'alice merge');
@@ -488,27 +609,36 @@ async function main(): Promise<void> {
   }
 
   // ---- confidential transfers
-  type Built = { amount: bigint; from_version: number; valid_until: number; ct: string; proof: string; ctx: string; fields: Record<string, xdr.ScVal>; data: xdr.ScVal };
-  async function buildTransfer(amount: bigint, from: Keypair, to: Keypair, fromEnc: Json, toEnc: Json): Promise<Built> {
+  type Built = { amount: bigint; from_version: number; valid_until: number; ct: string; proof: string; ctx: string; fields: Record<string, xdr.ScVal>; data: xdr.ScVal; auditor?: string };
+  /** The auditor's key as the contract holds it: payer and issuer both read it here. */
+  async function auditorKey(who: string): Promise<string> {
+    const info = (await view(issuer.publicKey(), contract, 'auditor_info', [addr(who)])) as { key: Uint8Array } | null;
+    if (!info) throw new Error(`no auditor ${who}`);
+    return hex(info.key);
+  }
+  const named = (auditor?: string) => (auditor ? { auditor: addrXdrHex(auditor), auditor_epoch: 1 } : {});
+  async function buildTransfer(amount: bigint, from: Keypair, to: Keypair, fromEnc: Json, toEnc: Json, aud?: { address: string; key: string }): Promise<Built> {
     const st = await accountState(contract, from.publicKey());
     const latest = await server.getLatestLedger();
     const valid_until = latest.sequence + 200;
-    const ctx = { ...baseCtx, from: addrXdrHex(from.publicKey()), to: addrXdrHex(to.publicKey()), from_version: Number(st.version), valid_until };
-    const t = ce('transfer', { sender_key: fromEnc.public, receiver_key: toEnc.public, issuer_key: issuerEnc.public, amount: amount.toString(), ctx });
+    const ctx = { ...baseCtx, from: addrXdrHex(from.publicKey()), to: addrXdrHex(to.publicKey()), from_version: Number(st.version), valid_until, ...named(aud?.address) };
+    const t = ce('transfer', { sender_key: fromEnc.public, receiver_key: toEnc.public, issuer_key: issuerEnc.public, amount: amount.toString(), ctx, ...(aud ? { auditor_key: aud.key } : {}) });
     const fields: Record<string, xdr.ScVal> = {
       ciphertexts: bytesVal(str(t.ciphertexts)),
       proof: bytesVal(str(t.proof)),
       range_proof: xdr.ScVal.scvBytes(Buffer.alloc(0)),
       from_version: u32(Number(st.version)),
       issuer_epoch: u32(1),
-      auditor_epoch: u32(0),
+      auditor: aud ? addr(aud.address) : xdr.ScVal.scvVoid(), // always present (SPEC.md 14.3)
+      auditor_epoch: u32(aud ? 1 : 0),
       valid_until_ledger: u32(valid_until),
       new_sender_hint: xdr.ScVal.scvBytes(Buffer.alloc(0)),
     };
     const data = xdr.ScVal.scvBytes(struct(fields).toXDR());
-    return { amount, from_version: Number(st.version), valid_until, ct: str(t.ciphertexts), proof: str(t.proof), ctx: str(t.context_hash), fields, data };
+    return { amount, from_version: Number(st.version), valid_until, ct: str(t.ciphertexts), proof: str(t.proof), ctx: str(t.context_hash), fields, data, auditor: aud?.address };
   }
-  function issuerCheck(b: Built, from: Keypair, to: Keypair, fromEnc: Json, toEnc: Json, fromName: string): Json {
+  async function issuerCheck(b: Built, from: Keypair, to: Keypair, fromEnc: Json, toEnc: Json, fromName: string): Promise<Json> {
+    const key = b.auditor ? await auditorKey(b.auditor) : null; // from the contract, not from the payer
     const d = ce('issuer-check', {
       issuer_secret: issuerEnc.secret,
       sender_key: fromEnc.public,
@@ -516,9 +646,11 @@ async function main(): Promise<void> {
       ciphertexts: b.ct,
       proof: b.proof,
       sender_shadow_balance: (shadow[fromName] ?? 0n).toString(),
-      ctx: { ...baseCtx, from: addrXdrHex(from.publicKey()), to: addrXdrHex(to.publicKey()), from_version: b.from_version, valid_until: b.valid_until },
+      ctx: { ...baseCtx, from: addrXdrHex(from.publicKey()), to: addrXdrHex(to.publicKey()), from_version: b.from_version, valid_until: b.valid_until, ...named(b.auditor) },
+      ...(key ? { auditor_key: key } : {}),
     });
     if (d.context_hash !== b.ctx) throw new Error('issuer recomputed a different context hash');
+    if (d.auditor !== (b.auditor ? addrXdrHex(b.auditor) : null) || d.auditor_key !== key) throw new Error('issuer checked another auditor than the payment names');
     return d;
   }
   const transfers: Json[] = [];
@@ -527,45 +659,45 @@ async function main(): Promise<void> {
   // (a) refused off-chain: Alice tries to send more than her shadow balance
   {
     const b = await buildTransfer(5_000n * DEC, alice, bob, aliceEnc, bobEnc);
-    const d = issuerCheck(b, alice, bob, aliceEnc, bobEnc, 'alice');
+    const d = await issuerCheck(b, alice, bob, aliceEnc, bobEnc, 'alice');
     if (d.approve) throw new Error('issuer should refuse');
     issuerLog.push({ step: 'alice -> bob 5,000 DUSD (requested)', decision: 'refused', decrypted_amount: d.amount ? fmt(BigInt(str(d.amount))) : null, shadow_balance: fmt(shadow.alice!), reasons: d.reasons, proof_ok: d.proof_ok, limbs_in_range: d.limbs_in_range, context_hash: d.context_hash, tx: null, note: 'not signed, never submitted' });
   }
 
-  let firstValid: { b: Built; sim: rpc.Api.SimulateTransactionSuccessResponse } | null = null;
-  for (const amount of [250n * DEC + 5_000_000n, 120n * DEC]) {
-    const b = await buildTransfer(amount, alice, bob, aliceEnc, bobEnc);
-    const d = issuerCheck(b, alice, bob, aliceEnc, bobEnc, 'alice');
+  /** The issuer's check, which must approve. */
+  async function approve(b: Built): Promise<Json> {
+    const d = await issuerCheck(b, alice, bob, aliceEnc, bobEnc, 'alice');
     if (!d.approve) throw new Error(`issuer refused a valid transfer: ${JSON.stringify(d.reasons)}`);
-
-    if (!firstValid) {
-      // Rejection 1 and 2 use this payload before the real submission.
-      const args = argsFor(alice, bob, b.data);
-      const acct = await server.getAccount(alice.publicKey());
-      const probe = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-        .addOperation(Operation.invokeContractFunction({ contract, function: 'confidential_transfer', args }))
-        .setTimeout(120)
-        .build();
-      const sim0 = await server.simulateTransaction(probe);
-      if (!rpc.Api.isSimulationSuccess(sim0)) throw new Error(`transfer probe: ${simError(sim0)}`);
-      // (1) no issuer co-signature: only the sender's own authorisation is attached.
-      await submitRejected(alice, contract, 'confidential_transfer', args, [sourceAuth(contract, 'confidential_transfer', args)], sim0, 'REJECT: transfer without issuer co-signature', 'host auth failure (issuer require_auth_for_args)');
-      // (2) proof byte flipped after the issuer signed the context hash.
-      const latest = await server.getLatestLedger();
-      const issuerEntry = (sim0.result?.auth ?? []).find((e) => inspectAuthEntry(e).address === issuer.publicKey());
-      if (!issuerEntry) throw new Error('no issuer auth entry');
-      const signed = await authorizeEntry(issuerEntry, issuer, latest.sequence + 60, PASSPHRASE);
-      const proofBad = Buffer.from(b.proof, 'hex');
-      const last = proofBad.length - 1; // a response scalar, so the point checks pass and the equation fails
-      proofBad[last] = proofBad[last]! ^ 0x01;
-      const badArgs = argsFor(alice, bob, xdr.ScVal.scvBytes(struct({ ...b.fields, proof: xdr.ScVal.scvBytes(proofBad) }).toXDR()));
-      await submitRejected(alice, contract, 'confidential_transfer', badArgs, [sourceAuth(contract, 'confidential_transfer', badArgs), signed], sim0, 'REJECT: one proof bit flipped after the issuer signed', 'Error(Contract, #200) ProofInvalid');
-    }
-
-    const { rec, sim } = await invoke(alice, contract, 'confidential_transfer', argsFor(alice, bob, b.data), `alice -> bob confidential transfer`, issuer);
-    if (!firstValid) firstValid = { b, sim };
-    shadow.alice! -= amount;
-    shadow.bob! += amount;
+    return d;
+  }
+  /** Simulate an approved payment and sign the issuer's entry, without submitting. */
+  async function probeAndSign(b: Built, d: Json): Promise<{ sim0: rpc.Api.SimulateTransactionSuccessResponse; signed: xdr.SorobanAuthorizationEntry }> {
+    const sim0 = await simulateTransfer(b);
+    if (!rpc.Api.isSimulationSuccess(sim0)) throw new Error(`transfer probe: ${simError(sim0)}`);
+    const issuerEntry = (sim0.result?.auth ?? []).find((e) => inspectAuthEntry(e).address === issuer.publicKey());
+    if (!issuerEntry) throw new Error('no issuer auth entry');
+    return { sim0, signed: await cosignEntry(issuerEntry, { issuer, hash: str(d.context_hash) }, contract, 'confidential_transfer') };
+  }
+  /** Simulate Alice's payment with no signature attached: the RPC then assumes every signature. */
+  async function simulateTransfer(b: Built): Promise<rpc.Api.SimulateTransactionResponse> {
+    const acct = await server.getAccount(alice.publicKey());
+    const probe = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+      .addOperation(Operation.invokeContractFunction({ contract, function: 'confidential_transfer', args: argsFor(alice, bob, b.data) }))
+      .setTimeout(120)
+      .build();
+    return server.simulateTransaction(probe);
+  }
+  /** Alice submits a payload the chain must reject; `signed` holds the issuer's entry, if any. */
+  function reject(data: xdr.ScVal, signed: xdr.SorobanAuthorizationEntry[], like: rpc.Api.SimulateTransactionSuccessResponse, label: string, expected: string, extraReadOnly: xdr.LedgerKey[] = []): Promise<TxRecord> {
+    const args = argsFor(alice, bob, data);
+    return submitRejected(alice, contract, 'confidential_transfer', args, [sourceAuth(contract, 'confidential_transfer', args), ...signed], like, label, expected, extraReadOnly);
+  }
+  const altered = (b: Built, change: Record<string, xdr.ScVal>) => xdr.ScVal.scvBytes(struct({ ...b.fields, ...change }).toXDR());
+  /** Submit an approved payment and record what each party reads. */
+  async function pay(b: Built, d: Json, label: string): Promise<{ rec: TxRecord; sim: rpc.Api.SimulateTransactionSuccessResponse }> {
+    const { rec, sim } = await invoke(alice, contract, 'confidential_transfer', argsFor(alice, bob, b.data), label, { issuer, hash: str(d.context_hash) });
+    shadow.alice! -= b.amount;
+    shadow.bob! += b.amount;
     issuerLog.push({ step: `alice -> bob transfer`, decision: 'approved and co-signed', decrypted_amount: fmt(BigInt(str(d.amount))), limbs: d.limbs, limbs_in_range: d.limbs_in_range, proof_ok: d.proof_ok, shadow_balance_before: fmt(BigInt(str(d.sender_shadow_balance))), context_hash: d.context_hash, tx: rec.hash });
     const bobView = ce('holder-decrypt', { secret: bobEnc.secret, ciphertexts: b.ct, side: 'receiver' });
     const aliceView = ce('holder-decrypt', { secret: aliceEnc.secret, ciphertexts: b.ct, side: 'sender' });
@@ -581,23 +713,139 @@ async function main(): Promise<void> {
       proof: b.proof,
       proof_bytes: b.proof.length / 2,
       context_hash: b.ctx,
+      auditor: b.auditor ?? null,
       from_version: b.from_version,
       valid_until_ledger: b.valid_until,
       simulated_cpu_instructions: rec.simulated_cpu_instructions,
+      actual_cpu_instructions: rec.actual_cpu_instructions,
       fee_charged_stroops: rec.fee_charged_stroops,
     });
+    return { rec, sim };
+  }
+
+  let firstValid: { b: Built; rec: TxRecord; sim: rpc.Api.SimulateTransactionSuccessResponse } | null = null;
+  for (const amount of [250n * DEC + 5_000_000n, 120n * DEC]) {
+    const b = await buildTransfer(amount, alice, bob, aliceEnc, bobEnc);
+    const d = await approve(b);
+    if (!firstValid) {
+      // Rejection 1 and 2 use this payload before the real submission.
+      const { sim0, signed } = await probeAndSign(b, d);
+      // (1) no issuer co-signature: only the sender's own authorisation is attached.
+      await reject(b.data, [], sim0, 'REJECT: transfer without issuer co-signature', 'Error(Auth, InvalidAction) host auth failure (issuer require_auth_for_args)');
+      // (2) proof bit flipped after the issuer signed the context hash.
+      const proofBad = Buffer.from(b.proof, 'hex');
+      const last = proofBad.length - 1; // a response scalar, so the point checks pass and the equation fails
+      proofBad[last] = proofBad[last]! ^ 0x01;
+      await reject(altered(b, { proof: xdr.ScVal.scvBytes(proofBad) }), [signed], sim0, 'REJECT: one proof bit flipped after the issuer signed', 'Error(Contract, #200) ProofInvalid');
+    }
+    const paid = await pay(b, d, 'alice -> bob confidential transfer');
+    if (!firstValid) firstValid = { b, ...paid };
   }
   if (!firstValid) throw new Error('no transfer');
 
   // (3) replay of the first payload: its from_version is stale now.
   {
-    const args = argsFor(alice, bob, firstValid.b.data);
-    await submitRejected(alice, contract, 'confidential_transfer', args, [sourceAuth(contract, 'confidential_transfer', args)], firstValid.sim, 'REJECT: replay of an already-applied payload', 'Error(Contract, #202) StaleVersion');
+    await reject(firstValid.b.data, [], firstValid.sim, 'REJECT: replay of an already-applied payload', 'Error(Contract, #202) StaleVersion');
   }
   // (4) unregistered sender (funded, never registered) using a well-formed payload.
   {
     const args = argsFor(mallory, bob, firstValid.b.data);
     await submitRejected(mallory, contract, 'confidential_transfer', args, [sourceAuth(contract, 'confidential_transfer', args)], firstValid.sim, 'REJECT: transfer from an unregistered account', 'Error(Contract, #300) AccountNotRegistered', [accountKey(contract, mallory.publicKey())]);
+  }
+
+  // ---- payer-chosen auditor (SPEC.md section 14)
+  const a1 = auditor1.publicKey();
+  const a2 = auditor2.publicKey();
+  const auditorRecs: TxRecord[] = [];
+  for (const [name, kp, enc] of [
+    ['auditor_1', auditor1, auditor1Enc],
+    ['auditor_2', auditor2, auditor2Enc],
+  ] as const) {
+    const who = kp.publicKey();
+    const r = ce('auditor-register', { secret: enc.secret, ctx: { ...baseCtx, issuer_epoch: 0, from: addrXdrHex(who) } });
+    const { rec } = await invoke(kp, contract, 'register_auditor', [addr(who), bytesVal(str(r.key)), bytesVal(str(r.pok))], `${name} register_auditor (PoK, no issuer approval)`);
+    if ((await auditorKey(who)) !== enc.public) throw new Error(`${name}: the contract holds another key`);
+    regs[name] = { key: r.key, context_hash: r.context_hash, tx: rec.hash };
+    auditorRecs.push(rec);
+  }
+  const auditAmt = 75n * DEC + 2_500_000n;
+  const buildNamed = async (key?: string) => buildTransfer(auditAmt, alice, bob, aliceEnc, bobEnc, { address: a1, key: key ?? (await auditorKey(a1)) });
+  const auditorKeys = (who: string) => [dataKey(contract, 'Auditor', who), dataKey(contract, 'AuditorGrant', alice.publicKey(), who)];
+
+  // (5) auditor 1 is registered, but Alice has not granted it.
+  await reject((await buildNamed()).data, [], firstValid.sim, 'REJECT: payment naming an auditor without a grant', 'Error(Contract, #602) AuditorNotGranted', auditorKeys(a1));
+  // Auditor 2 is granted too, so that only the issuer's signature can stop the swap in (7).
+  const grants: TxRecord[] = [];
+  for (const who of [a1, a2]) {
+    grants.push((await invoke(alice, contract, 'grant_auditor', [addr(alice.publicKey()), addr(who)], `alice grant_auditor ${who === a1 ? 'auditor_1' : 'auditor_2'}`)).rec);
+  }
+
+  // A payment that names auditor 1 but is made for auditor 2's key: a valid proof for the wrong key.
+  const wrongKey = await buildNamed(await auditorKey(a2));
+  const wrongKeyCheck = ce('verify', { sender_key: aliceEnc.public, receiver_key: bobEnc.public, issuer_key: issuerEnc.public, auditor_key: auditor2Enc.public, ciphertexts: wrongKey.ct, proof: wrongKey.proof, context_hash: wrongKey.ctx });
+  if (!wrongKeyCheck.ok) throw new Error('the wrong-key proof should verify under auditor 2 key');
+  const wrongKeyDecision = await issuerCheck(wrongKey, alice, bob, aliceEnc, bobEnc, 'alice');
+  if (wrongKeyDecision.approve || wrongKeyDecision.proof_ok) throw new Error('issuer should refuse the wrong auditor key');
+  const wrongKeySim = await simulateTransfer(wrongKey);
+  const wrongKeyError = rpc.Api.isSimulationSuccess(wrongKeySim) ? 'simulation unexpectedly succeeded' : simError(wrongKeySim);
+  if (!wrongKeyError.includes('Error(Contract, #200)')) throw new Error(`wrong auditor key: expected ProofInvalid, got: ${wrongKeyError}`);
+  issuerLog.push({ step: "alice -> bob transfer naming auditor_1, made for auditor_2's key", decision: 'refused', reasons: wrongKeyDecision.reasons, proof_ok: false, context_hash: wrongKeyDecision.context_hash, tx: null, simulation_error: wrongKeyError, note: 'not signed, never submitted; the contract refuses it in simulation, where signatures are assumed' });
+
+  const audited = await buildNamed();
+  const auditedDecision = await approve(audited);
+  {
+    const { sim0, signed } = await probeAndSign(audited, auditedDecision);
+    // (6) after the issuer signed, the proof is replaced by the one of another payload, made for
+    // auditor 2's key. The ciphertexts stay those of this payment, so this shows that a proof made
+    // for another payload is refused, not that the auditor's key alone causes the refusal; the
+    // simulation above, where the whole payment was made for auditor 2's key, covers that.
+    await reject(altered(audited, { proof: bytesVal(wrongKey.proof) }), [signed], sim0, "REJECT: proof taken from another payload (made for auditor_2's key)", 'Error(Contract, #200) ProofInvalid');
+    // (7) after the issuer signed, the payment names auditor 2, which Alice also granted.
+    await reject(altered(audited, { auditor: addr(a2) }), [signed], sim0, 'REJECT: auditor swapped after the issuer signed', 'Error(Auth, InvalidAction) host auth failure (issuer signed the hash that names auditor_1)', auditorKeys(a2));
+  }
+  const auditedPaid = await pay(audited, auditedDecision, 'alice -> bob confidential transfer naming auditor_1');
+
+  // Both auditors try to open the payment from the contract event, read back over RPC.
+  const seen = await transferEvent(contract, auditedPaid.rec);
+  if (seen.auditor !== a1 || seen.auditor_epoch !== 1) throw new Error('the event does not name auditor 1 with epoch 1');
+  const open = (enc: Json) => ce('auditor-decrypt', { secret: enc.secret, ciphertexts: seen.ciphertexts }).amount;
+  const opened1 = open(auditor1Enc);
+  const opened2 = open(auditor2Enc);
+  if (opened1 !== auditAmt.toString()) throw new Error('auditor 1 did not read the amount of the payment');
+  if (opened2 !== null) throw new Error('auditor 2 opened a payment that names auditor 1');
+  const auditorLog = {
+    source: 'ciphertexts of the ConfidentialTransfer event, read with getEvents over RPC',
+    event: { tx: auditedPaid.rec.hash, ledger: auditedPaid.rec.ledger, auditor: seen.auditor, auditor_epoch: seen.auditor_epoch, ciphertext_bytes: seen.ciphertexts.length / 2, same_bytes_as_submitted: seen.ciphertexts === audited.ct },
+    auditor_1: { opened: true, amount: fmt(auditAmt), matches_payment: true },
+    auditor_2: { opened: false, amount: null },
+    note: 'demo figures with throwaway keys',
+  };
+  console.log(`  auditor_1 opened ${fmt(auditAmt)} DUSD from the event; auditor_2 could not`);
+
+  await invoke(alice, contract, 'revoke_auditor', [addr(alice.publicKey()), addr(a1)], 'alice revoke_auditor auditor_1');
+  // (8) after the revoke, the next payment that names auditor 1 is refused.
+  await reject((await buildNamed()).data, [], auditedPaid.sim, 'REJECT: payment naming a revoked auditor', 'Error(Contract, #602) AuditorNotGranted');
+
+  const cost = (r: TxRecord) => ({
+    tx: r.hash,
+    ledger: r.ledger,
+    simulated_cpu_instructions: r.simulated_cpu_instructions ?? null,
+    actual_cpu_instructions: r.actual_cpu_instructions,
+    actual_memory_bytes: r.actual_memory_bytes,
+    tx_size_bytes: r.tx_size_bytes,
+    fee_charged_stroops: r.fee_charged_stroops,
+  });
+  const costs = {
+    note: 'actual figures come from the RPC diagnostic events; null when it does not return them',
+    max_audited_cpu_instructions: MAX_AUDITED_CPU,
+    register_auditor: cost(auditorRecs[0]!),
+    grant_auditor: cost(grants[0]!),
+    transfer_without_auditor: cost(firstValid.rec),
+    transfer_with_auditor: cost(auditedPaid.rec),
+  };
+  {
+    const { simulated_cpu_instructions: simulated, actual_cpu_instructions: actual } = costs.transfer_with_auditor;
+    if (simulated === null || Math.max(simulated, actual ?? 0) > MAX_AUDITED_CPU) throw new Error(`audited payment costs ${simulated} (simulated), ${actual} (actual) instructions: over ${MAX_AUDITED_CPU}`);
   }
 
   // ---- Bob: decrypt pending, merge, check, unwrap 100 DUSD to his public account
@@ -620,8 +868,8 @@ async function main(): Promise<void> {
     const latest = await server.getLatestLedger();
     const valid_until = latest.sequence + 200;
     const ctx = ce('context-hash', { op: 'unwrap', ct: '', ctx: { ...baseCtx, from: addrXdrHex(bob.publicKey()), to: addrXdrHex(bob.publicKey()), from_version: Number(st.version), valid_until, amount: unwrapAmt.toString() } });
-    const ok = shadow.bob! >= unwrapAmt;
-    issuerLog.push({ step: 'bob unwrap 100 DUSD (public amount)', decision: ok ? 'approved and co-signed' : 'refused', shadow_balance_before: fmt(shadow.bob!), context_hash: ctx.context_hash });
+    approveUnwrap(shadow.bob!, unwrapAmt); // throws before anything is signed
+    issuerLog.push({ step: 'bob unwrap 100 DUSD (public amount)', decision: 'approved and co-signed', shadow_balance_before: fmt(shadow.bob!), context_hash: ctx.context_hash });
     const payload = struct({
       from_version: u32(Number(st.version)),
       valid_until_ledger: u32(valid_until),
@@ -634,7 +882,7 @@ async function main(): Promise<void> {
       'unwrap',
       [new Address(bob.publicKey()).toScVal(), new Address(bob.publicKey()).toScVal(), i128(unwrapAmt), xdr.ScVal.scvBytes(payload.toXDR())],
       'bob unwrap 100 DUSD to his public account',
-      issuer,
+      { issuer, hash: str(ctx.context_hash) },
     );
     (issuerLog[issuerLog.length - 1] as Json).tx = rec.hash;
     shadow.bob! -= unwrapAmt;
@@ -679,7 +927,8 @@ async function main(): Promise<void> {
   }));
 
   const run = {
-    schema: 'sik-ce/testnet-run/v1',
+    schema: 'sik-ce/testnet-run/v2',
+    interface_version: interfaceVersion,
     banner: 'DEMO-ONLY. Testnet. Unaudited. Amounts are encrypted from the public; visible to the issuer; not zero-knowledge.',
     provenance: {
       kind: 'testnet',
@@ -692,7 +941,10 @@ async function main(): Promise<void> {
       final_ledger: latest.sequence,
       script: 'packages/engine-testnet/run.ts',
       ce_binary: 'target/debug/ce (sik-ce-client)',
-      secrets: 'All Stellar secret keys and encryption secrets were generated in memory for this run and discarded at exit; none are recorded here.',
+      secrets: OPTIONS.demoKeys
+        ? 'All keys were generated in memory for this run and none are recorded here. The two auditor encryption keys were also written to a local folder for the demo; every other key was discarded at exit.'
+        : 'All Stellar secret keys and encryption secrets were generated in memory for this run and discarded at exit; none are recorded here.',
+      demo_auditor_keys_written: OPTIONS.demoKeys !== null,
     },
     wasm: { bytes: wasm.length, sha256: wasmHash.toString('hex') },
     contract,
@@ -705,12 +957,16 @@ async function main(): Promise<void> {
       alice: { account: alice.publicKey(), enc_key: aliceEnc.public, role: 'holder' },
       bob: { account: bob.publicKey(), enc_key: bobEnc.public, role: 'holder' },
       mallory: { account: mallory.publicKey(), role: 'funded, never registered' },
+      auditor_1: { account: a1, enc_key: auditor1Enc.public, role: 'auditor named by alice; reads the payment that names it' },
+      auditor_2: { account: a2, enc_key: auditor2Enc.public, role: 'auditor granted by alice, never named in an accepted payment' },
     },
     registrations: regs,
     transactions: txs,
     transfers,
     issuer_log: issuerLog,
     holder_log: holderLog,
+    auditor_log: auditorLog,
+    costs,
     reconciliation: {
       total_wrapped_onchain: totalWrapped.toString(),
       issuer_shadow_total: shadowTotal.toString(),
@@ -721,12 +977,26 @@ async function main(): Promise<void> {
     final_states: finalStates,
     events,
   };
-  const dir = join(ROOT, 'fixtures/confidential-engine/testnet-run');
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, `run-${started.slice(0, 10)}.json`);
-  writeFileSync(file, JSON.stringify(run, null, 2) + '\n');
-  copyFileSync(file, join(dir, 'latest.json'));
-  console.log(`recorded ${file}`);
+  const json = JSON.stringify(run, null, 2) + '\n';
+  if (OPTIONS.out) {
+    mkdirSync(dirname(OPTIONS.out), { recursive: true });
+    writeFileSync(OPTIONS.out, json);
+    console.log(`wrote ${OPTIONS.out} (the committed recording is unchanged)`);
+  } else {
+    const dir = join(ROOT, 'fixtures/confidential-engine/testnet-run-v2');
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, `run-${started.slice(0, 19).replaceAll(':', '-')}Z.json`);
+    writeFileSync(file, json, { flag: 'wx' });
+    copyFileSync(file, join(dir, 'latest.json'));
+    console.log(`recorded ${file}`);
+  }
+  if (OPTIONS.demoKeys) {
+    const paths = writeDemoKeys(OPTIONS.demoKeys, contract, [
+      { file: 'auditor-1.json', address: a1, secret: str(auditor1Enc.secret) },
+      { file: 'auditor-2.json', address: a2, secret: str(auditor2Enc.secret) },
+    ]);
+    for (const p of paths) console.log(`demo auditor key ${p}`);
+  }
   console.log(`total_wrapped ${fmt(totalWrapped)} DUSD; issuer shadow total ${fmt(shadowTotal)}; match ${run.reconciliation.matches}`);
 }
 

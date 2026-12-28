@@ -8,9 +8,10 @@
   "packageManager": "pnpm@10.22.0",
   "engines": { "node": ">=22.18" },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test \"packages/*/test/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
+    "test": "node --test \"packages/*/test/*.test.ts\" \"web/test/*.test.ts\"",
     "check": "pnpm typecheck && pnpm test",
+    "demo": "node scripts/demo.mjs",
     "check:all": "bash scripts/check.sh"
   },
   "devDependencies": {

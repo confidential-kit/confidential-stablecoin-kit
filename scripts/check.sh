@@ -35,14 +35,30 @@ if [ -d crates/ce-crypto ]; then
   python3 -I reference/confidential-engine/gen_noncrypto_vectors.py >/dev/null
   cp "$tmp/noncrypto-v1.provenance.json" "$v/noncrypto-v1.provenance.json"
   diff -q "$tmp/noncrypto-v1.json" "$v/noncrypto-v1.json"
+  cp "$v/context-hash-v1.json" "$v/context-hash-v1.provenance.json" "$tmp/"
+  python3 -I reference/confidential-engine/gen_context_hash_vectors.py >/dev/null
+  cp "$tmp/context-hash-v1.provenance.json" "$v/context-hash-v1.provenance.json"
+  diff -q "$tmp/context-hash-v1.json" "$v/context-hash-v1.json"
   rm -rf "$tmp"
   python3 -I - <<'PY'
 import json, jsonschema
 s = json.load(open("schemas/confidential-engine/testvector.schema.json"))
 jsonschema.Draft202012Validator.check_schema(s)
-jsonschema.validate(json.load(open("vectors/confidential-engine/noncrypto-v1.json")), s)
+for f in ("noncrypto-v1", "context-hash-v1"):
+    jsonschema.validate(json.load(open(f"vectors/confidential-engine/{f}.json")), s)
 print("vector schema: ok")
 PY
+fi
+
+if [ -d crates/ce-web ]; then
+  echo "== confidential-engine: browser build opens payments made by the ce tool"
+  cargo build -q --locked -p sik-ce-client --bin ce
+  cargo build -q --locked --target wasm32-unknown-unknown --profile release-wasm -p sik-ce-web
+  node --test crates/ce-web/tests/browser.test.mjs
+  if [ -f web/package.json ]; then
+    echo "== web page: build with the recorded run"
+    pnpm --filter ./web build >/dev/null
+  fi
 fi
 
 for ws in adapters/*/; do

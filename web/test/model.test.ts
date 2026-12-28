@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pure logic of the page: who reads what, key files, results, CSV, the live check. No browser.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { cell, openedCsv, toCsv } from '../src/model/csv.ts';
+import { buildData, errorName, tidyAmount, type RawRun, type Role } from '../src/model/data.ts';
+import { KEY_KIND, parseKey } from '../src/model/key.ts';
+import { compareEvents } from '../src/model/live.ts';
+import { formatUnits, openAll, type CeWeb } from '../src/model/open.ts';
+import { readable, reading } from '../src/model/view.ts';
+
+const rawText = readFileSync(new URL('../../fixtures/confidential-engine/testnet-run-v2/latest.json', import.meta.url), 'utf8');
+const raw = (): RawRun => JSON.parse(rawText) as RawRun;
+const data = buildData(raw());
+const view = (role: Role) => data.accepted.map((p) => reading(data, p, role));
+
+// ---- who reads what
+
+test('the public reads no amount, and its view holds none', () => {
+  assert.equal(readable(data, 'public'), 0);
+  const shown = JSON.stringify(view('public'));
+  for (const p of data.accepted) assert.ok(!shown.includes(p.opened.issuer));
+});
+
+test('payer and issuer read every amount, the auditor only the payment that names it', () => {
+  assert.deepEqual([readable(data, 'payer'), readable(data, 'auditor'), readable(data, 'issuer')], [3, 1, 3]);
+  assert.deepEqual(view('issuer').map((r) => r.amount), ['75.25', '120', '250.5']);
+  assert.deepEqual(view('auditor').map((r) => r.amount), ['75.25', null, null]);
+  assert.deepEqual(view('auditor').map((r) => r.why), ['Names auditor 1', 'Names no auditor', 'Names no auditor']);
+});
+
+test('the payer reads only payments sent from that account', () => {
+  const other = { ...data, payer: 'GOTHER' };
+  assert.equal(readable(other, 'payer'), 0);
+});
+
+test('every refused payment has plain words, an error name and a transaction', () => {
+  assert.equal(data.refused.length, 8);
+  assert.equal(data.refused[0]!.why, 'The auditor it names was revoked.');
+  assert.deepEqual([data.refused[0]!.error, data.refused[0]!.code], ['AuditorNotGranted', 'Error(Contract, #602)']);
+  for (const r of data.refused) assert.match(r.tx, /^[0-9a-f]{64}$/);
+  const replaced = data.refused.find((r) => r.tx.startsWith('8fca8087'))!;
+  assert.equal(replaced.why, 'The proof is from another payment.');
+  assert.equal(data.refused.filter((r) => data.names[r.from] === 'mallory').length, 1);
+});
+
+test('the two refusals of the issuer are not mixed with the ledger', () => {
+  assert.equal(data.notSubmitted.length, 2);
+  assert.equal(data.notSubmitted[0]!.what, 'alice to bob, 5,000 DUSD');
+});
+
+test('the runner label of the replaced proof is understood in its old and its new form', () => {
+  const run = raw();
+  const t = run.transactions.find((x) => x.label === "REJECT: proof made for another auditor's key")!;
+  t.label = "REJECT: proof taken from another payload (made for auditor_2's key)";
+  assert.deepEqual(buildData(run).refused, data.refused);
+});
+
+test('a run file that the page cannot describe stops the build', () => {
+  const change = (f: (r: RawRun) => void) => () => {
+    const r = raw();
+    f(r);
+    buildData(r);
+  };
+  assert.throws(change((r) => (r.schema = 'x')), /schema/);
+  assert.throws(change((r) => (r.transactions.find((t) => t.expected_rejection)!.label = 'REJECT: new case')), /no plain words/);
+  assert.throws(change((r) => (r.auditor_log.auditor_1.amount = '1.0000000')), /different amounts/);
+  assert.throws(change((r) => (r.issuer_log.find((l) => l.tx && l.decrypted_amount)!.decrypted_amount = null)), /issuer did not open/);
+});
+
+test('amounts and error names', () => {
+  assert.deepEqual(['250.5000000', '1000.0000000', '1234567.0000001', '0.5000000'].map(tidyAmount), ['250.5', '1,000', '1,234,567.0000001', '0.5']);
+  assert.deepEqual([752_500_000n, 1n, 0n, 10_000_000n].map((v) => formatUnits(v)), ['75.25', '0.0000001', '0', '1']);
+  assert.equal(errorName('Error(Auth, InvalidAction) host auth failure'), 'Auth: InvalidAction');
+  assert.throws(() => errorName('something else'));
+});
+
+// ---- key files
+
+const SECRET = '0f'.repeat(32);
+const file = (over: Record<string, unknown> = {}) => JSON.stringify({ kind: KEY_KIND, address: data.auditor, secret: SECRET, contract: data.contract, ...over });
+const error = (text: string) => {
+  const r = parseKey(text);
+  assert.ok(!r.ok);
+  return r.error;
+};
+
+test('a key file and a pasted key are read', () => {
+  const fromFile = parseKey(`\n${file()}\n`);
+  assert.ok(fromFile.ok);
+  assert.deepEqual([...fromFile.key.secret], Array(32).fill(15));
+  assert.equal(fromFile.key.address, data.auditor);
+  const pasted = parseKey(` ${SECRET.toUpperCase()} `);
+  assert.ok(pasted.ok);
+  assert.deepEqual([pasted.key.address, pasted.key.contract], [null, null]);
+});
+
+test('anything else gives a plain error that does not repeat the input', () => {
+  assert.match(error(''), /no key/);
+  assert.match(error('S' + 'A'.repeat(55)), /Stellar secret key/);
+  assert.match(error(SECRET.slice(1)), /not an auditor key/);
+  assert.match(error('{"kind":'), /not complete JSON/);
+  assert.match(error(file({ kind: 'sik-ce/holder-key/v1' })), /not an auditor key file/);
+  assert.match(error(file({ secret: SECRET + '00' })), /secret in the key file/);
+  assert.match(error(file({ address: 'bob' })), /auditor address/);
+  assert.match(error(file({ contract: data.auditor })), /contract address/);
+  for (const bad of [SECRET.slice(1), file({ secret: SECRET + '00' }), file({ kind: 'x' })]) assert.ok(!error(bad).includes(SECRET.slice(2)));
+});
+
+// ---- opening, with a stand-in for the module that records what it holds
+
+function fakeModule(answer: number, amount = 752_500_000n) {
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  const freed: number[] = [];
+  let next = 8;
+  const ce: CeWeb = {
+    memory,
+    ce_alloc: (len) => {
+      const ptr = next;
+      next += len;
+      return ptr;
+    },
+    ce_free: (ptr, len) => {
+      new Uint8Array(memory.buffer).fill(0, ptr, ptr + len);
+      freed.push(len);
+    },
+    ce_open_payment: (_s, _c, _l, out) => {
+      if (answer === 0) new DataView(memory.buffer).setBigUint64(out, amount, true);
+      return answer;
+    },
+  };
+  return { ce, freed, memory };
+}
+const key = (address: string | null) => ({ secret: new Uint8Array(32).fill(7), address, contract: data.contract });
+const statuses = (answer: number, address: string | null) => openAll(fakeModule(answer).ce, key(address), data.accepted).map((r) => r.status);
+
+test('"opened" is said only when the module opened it', () => {
+  assert.deepEqual(statuses(0, data.auditor), ['opened', 'no-auditor', 'no-auditor']);
+  assert.deepEqual(statuses(1, data.auditor), ['not-this-key', 'no-auditor', 'no-auditor']);
+  assert.deepEqual(statuses(1, null), ['not-this-key', 'no-auditor', 'no-auditor']);
+  assert.deepEqual(statuses(1, 'GOTHER'), ['another-auditor', 'no-auditor', 'no-auditor']);
+});
+
+test('the secret is wiped in the module and in the page, also when the module refuses', () => {
+  for (const answer of [0, 1, 2]) {
+    const { ce, freed, memory } = fakeModule(answer);
+    const k = key(data.auditor);
+    if (answer === 2) assert.throws(() => openAll(ce, k, data.accepted), /not a valid auditor key/);
+    else openAll(ce, k, data.accepted);
+    assert.deepEqual(freed.sort((a, b) => a - b), [8, 32, 1792]);
+    assert.ok(new Uint8Array(memory.buffer).every((b) => b === 0));
+    assert.ok(k.secret.every((b) => b === 0));
+  }
+});
+
+// ---- CSV
+
+test('the CSV holds only opened payments', () => {
+  const [named, ...rest] = data.accepted;
+  const csv = openedCsv(data, [{ tx: named!.tx, status: 'opened', amount: 752_500_000n }, ...rest.map((p) => ({ tx: p.tx, status: 'no-auditor' as const, amount: null }))]);
+  const lines = csv.trimEnd().split('\r\n');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1], `2026-12-27T23:04:50.000Z,6477806,${named!.from},${named!.to},${named!.auditor},75.25,DUSD,${named!.tx},${data.contract}`);
+});
+
+test('no cell can start a formula or break out of its cell', () => {
+  for (const c of ['=', '+', '-', '@', '\t', '\r']) assert.equal(cell(`${c}1`).replace(/^"/, '')[0], "'", JSON.stringify(c));
+  assert.equal(cell('=A1,"x"'), `"'=A1,""x"""`);
+  assert.equal(toCsv([['a,b', 'c\nd', '1.5']]), '"a,b","c\nd",1.5\r\n');
+});
+
+// ---- live check
+
+const events = () => data.accepted.map((p) => ({ txHash: p.tx, value: p.eventXdr }));
+const at = '2026-12-28T00:00:00.000Z';
+
+test('testnet events are compared byte for byte', () => {
+  assert.deepEqual(compareEvents({ result: { events: events(), latestLedger: 9, oldestLedger: 1 } }, data.accepted, at), { state: 'match', latestLedger: 9, at });
+  const changed = events();
+  changed[1]!.value = changed[1]!.value.replace(/^./, 'B');
+  assert.deepEqual(compareEvents({ result: { events: changed, latestLedger: 9 } }, data.accepted, at), { state: 'differs', latestLedger: 9, at, differing: [data.accepted[1]!.tx] });
+});
+
+test('events that the RPC no longer keeps are reported as gone, other errors as errors', () => {
+  assert.deepEqual(compareEvents({ error: { message: 'startLedger must be within the ledger range: 7000000 - 7120000' } }, data.accepted, at), { state: 'gone' });
+  assert.deepEqual(compareEvents({ result: { events: [], latestLedger: 7_120_000, oldestLedger: 7_000_000 } }, data.accepted, at), { state: 'gone' });
+  assert.throws(() => compareEvents({ error: { message: 'busy' } }, data.accepted, at), /busy/);
+  assert.throws(() => compareEvents({}, data.accepted, at), /empty answer/);
+});

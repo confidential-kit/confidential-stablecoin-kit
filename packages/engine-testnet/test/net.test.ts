@@ -95,3 +95,25 @@ test('the RPC client: no answer in time and an RPC error are asked again, with t
 test('refused because an earlier copy has landed, whose answer was lost: found, not refused', async () => {
   assert.equal(await land({ send: async () => 1, refused: () => 'bad sequence', find: async () => 'landed' }, fast), 'landed');
 });
+
+test('the RPC client: an answer that is cut off, empty or not JSON-RPC is asked again', async (t) => {
+  let n = 0;
+  const server = createServer((req, res) => {
+    req.resume().on('end', () => {
+      n++;
+      res.setHeader('content-type', 'application/json');
+      if (n === 1) {
+        res.setHeader('content-length', '500').write('{"jsonrpc":"2.0"');
+        setTimeout(() => res.destroy(), 20); // the connection drops in the middle of the answer
+      } else if (n === 2) res.end();
+      else if (n === 3) res.end('null');
+      else if (n === 4) res.end('<html>');
+      else res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { status: 'healthy' } }));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const client = rpcClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, { allowHttp: true, timeout: 1000 });
+  assert.deepEqual(await client.getHealth(), { status: 'healthy' });
+  assert.equal(n, 5);
+});

@@ -60,8 +60,19 @@ export function retrying<T extends object>(client: T): T {
   });
 }
 
-/** The RPC client of the runner. A request without an answer in 15 seconds counts as dropped. */
-export const rpcClient = (url: string, o: rpc.Server.Options = {}): rpc.Server => retrying(new rpc.Server(url, { timeout: 15_000, ...o }));
+/**
+ * The RPC client of the runner. A request without an answer in 15 seconds counts as dropped, and so
+ * does one whose answer is cut off: the SDK passes such an answer on without its contents.
+ */
+export function rpcClient(url: string, o: rpc.Server.Options = {}): rpc.Server {
+  const client = new rpc.Server(url, { timeout: 15_000, ...o });
+  client.httpClient.interceptors.response.use((response) => {
+    const data: unknown = response.data;
+    if (typeof data !== 'object' || data === null || !('result' in data || 'error' in data)) throw new Error('network error: the answer from testnet was cut off or empty');
+    return response;
+  });
+  return retrying(client);
+}
 
 interface Landing<S, R> {
   send: () => Promise<S>;

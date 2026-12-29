@@ -148,6 +148,8 @@ Dates are targets, not commitments. All outreach is drafted for the user and sen
 | P5 Disclosure and custody library | Q2-Q3 2027 | Engine disclosure verifier (CE-029), threshold partial decryption (CE-030), custody runbook (CE-031); archive source for history older than 7 days (CV-007/008); npm package for the viewer | one partner verifies a disclosure package without our help |
 | P6 Stage 2 | gated by AUDIT-PLAN.md rubric | Transparent range proofs replace the issuer's attestation for range and balance (CE-036), separate audit scope | rubric says GO and an auditor signs off, or a written NO-GO |
 | P7 Sustainability decision | Q3-Q4 2027 | Paid integration and audit-prep offer; paid verifier re-runs; go/no-go on anything hosted (only if G-LEGAL opens) | 1-2 paid engagements and a written decision |
+| P8 Auditor controls | after P4, date not set | Several auditors on one payment; auditor access for a set period (keys per period, grants that expire); removing one auditor without affecting the others. Changes the payment format and proof: new interface version, new SPEC section and Tier A contracts | each is refused or opened correctly on testnet, with negative tests; outside review covers the new proof |
+| P9 Choose what the public sees | research first, after P8 | Per payment, agreed by payer and recipient: recipient not shown, payer not shown, or both not shown with a public amount. Issuer still sees both parties and amounts. SPEC section 12 lists this as out of scope for the current engine, so it needs a separate contract design, a pinned and reviewed proof system (G-CRYPTO, G-ZK) and legal advice (G-LEGAL) before any build | a written design and a GO or NO-GO by the user |
 
 ### Checkpoints (decide, do not drift)
 

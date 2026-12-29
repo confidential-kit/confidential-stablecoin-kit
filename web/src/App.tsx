@@ -34,7 +34,7 @@ export function App() {
   const View = route.view;
   return (
     <AppShell
-      project={{ name: 'Confidential Stablecoin Kit', code: 'CSK', family: 'Confidential balances and cryptography', href: '#/' }}
+      project={{ name: 'Unseal', code: 'Unseal', family: 'Confidential Stablecoin Kit', href: '#/', mark: <img src="./icon.svg" alt="" className="size-8 shrink-0" /> }}
       gates={
         <>
           <GateBadge kind="demo-only" />

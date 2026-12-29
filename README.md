@@ -1,10 +1,12 @@
-# Confidential Stablecoin Kit
+<img src="docs/images/unseal-icon.svg" width="88" height="88" alt="Unseal logo: a wax seal with a keyhole in it">
+
+# Unseal
 
 **Stablecoin payments on Stellar where the public cannot read the amount, and the payer chooses which auditor can open each payment.**
 
 Pay a supplier in stablecoins and everyone can see how much: competitors, other suppliers, staff. Businesses still have to show payments to auditors. The usual choices are to show everyone everything, or to give one auditor a key to everything.
 
-With this kit, the payer names an auditor on a payment, or none. That auditor can open that payment, and not the ones that do not name them.
+Unseal is a confidential stablecoin kit: the payer names an auditor on a payment, or none. That auditor can open that payment, and not the ones that do not name them.
 
 ![The page after an auditor loads their key: 1 of 3 payments opened. The payment that names this auditor shows 75.25 DUSD; the other two stay encrypted.](docs/images/open-as-auditor.png)
 
@@ -134,6 +136,29 @@ Submissions for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stell
 - **An auditor opens payments in the browser.** The engine's Rust code runs in the page; the key is not stored or sent.
 - **The issuer can approve payments with a quantum-resistant signature (ML-DSA).** `--quantum-issuer` makes the issuer a smart account whose only signer is an ML-DSA-65 key. The engine contract is unchanged. Approvals with another key, a changed signature, a signature from another payment or an ed25519 key are refused on testnet. Measured for one payment that names no auditor: 38,657,650 instructions, 13,320 bytes and a fee of 0.0053579 XLM, against 35,175,866 instructions, 7,736 bytes and 0.0041125 XLM with ed25519. This compares two separate runs: the [ML-DSA run of 28 December](fixtures/confidential-engine/testnet-run-ml-dsa/latest.json) and the [ed25519 run of 27 December](fixtures/confidential-engine/testnet-run-v2/latest.json). Contract of the ML-DSA run: [`CBZQIKIJ…WPR4AV`](https://stellar.expert/explorer/testnet/contract/CBZQIKIJN2YSD6CWCLSIAV3UHPFD7NIHKH6PLAXWBQ3MZVZSFFWPR4AV)
 - **One web page and one command** that show the same payments as the public, the payer, the auditor and the issuer read them.
+
+## Roadmap
+
+Planned, not built. Today a payment names one auditor or none, and the payer and recipient are public.
+
+**More control over auditors**
+
+- **Access for a set time.** An auditor's key opens payments from an agreed period only, such as one quarter, and the permission ends by itself.
+- **More than one auditor.** A payment can name several auditors, and each opens it with their own key.
+- **Remove an auditor at any time.** This works today for new payments. Next: remove one of several auditors without affecting the others. An auditor keeps what they could already open; no system can take back what someone has read.
+
+**Choose what the public sees**
+
+The payer and the recipient agree the setting for each payment:
+
+| Setting | Payer | Recipient | Amount |
+|---|---|---|---|
+| Today | public | public | encrypted |
+| Recipient not shown | public | not shown to the public | encrypted |
+| Payer not shown | not shown to the public | public | encrypted |
+| Only the amount is public | not shown to the public | not shown to the public | public |
+
+The issuer would still see both parties and the amount of every payment. Not showing a party needs a new contract and a different kind of proof, because every Stellar transaction shows the accounts that take part. It would need an outside cryptography review and legal advice before any use with real money.
 
 ## Limits
 
